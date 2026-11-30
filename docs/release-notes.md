@@ -6,6 +6,24 @@ from this file above the generated list of changes.
 
 ---
 
+## v0.4.3
+
+### Dividends received, on each position
+
+On the « Positions » screen and on a portfolio's « Positions » tab, a line that has paid dividends now
+shows « Dividendes bruts perçus », with the number of payments, under the row and next to the realised
+result. A distributing share, fund or SCPI is no longer judged on its latent +/− alone.
+
+The amount is the gross total since the first payment, the same figure the « Dividendes » screen shows
+for that instrument: withholding tax is not deducted. On a portfolio's tab it counts that portfolio's
+payments only. It is shown beside the latent and realised figures and is not added to either.
+
+A line that never paid a dividend shows nothing.
+
+This is a display change only. The AI-assistant tools and the export are unchanged.
+
+No manual step.
+
 ## v0.4.2
 
 ### Sector and country bars: securities only

@@ -53,6 +53,7 @@ export type HoldingsCopyKey =
   | "cardCurrentPrice"
   | "cardAllocation"
   | "cardUnrealized"
+  | "dividendsReceived"
   | "cardSortBy"
   | "cardSortAscending"
   | "cardSortDescending"
@@ -120,6 +121,8 @@ export const HOLDINGS_COPY = {
   cardCurrentPrice: "Prix actuel",
   cardAllocation: "Alloc.",
   cardUnrealized: "+/− latente",
+  /** The sub-line under a row, beside the realised result. « bruts » because the amount is the Dividendes screen's own gross figure. */
+  dividendsReceived: "Dividendes bruts perçus",
   /** The card list's sort control (AC-3) — the table sorts from its headers, the cards from this. */
   cardSortBy: "Trier par",
   cardSortAscending: "Croissant",

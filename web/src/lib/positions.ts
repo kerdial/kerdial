@@ -362,3 +362,14 @@ export function manualPriceReasonText(holding: {
   }
   return `Le cours de cet instrument (${holding.kind}) n'est pas fourni automatiquement — un cours doit être saisi manuellement pour le valoriser.`;
 }
+
+/**
+ * The « Dividendes bruts perçus » sub-line's amount: `GET /dividends/summary`'s
+ * own `grossBase` for one instrument, formatted like the realised total beside
+ * it. An unparseable amount is a dash, never a guessed figure.
+ */
+export function dividendsReceivedText(grossBase: string, currency: string): string {
+  const gross = tryParseDecimal(grossBase);
+  if (gross === undefined) return "—";
+  return `${formatAmount("monetary", gross, resolveMinorUnit(currency))} ${currency}`;
+}

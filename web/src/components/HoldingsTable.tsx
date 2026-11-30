@@ -41,6 +41,8 @@ import {
 } from "../lib/holding-sort.js";
 import { InstrumentIconTile } from "./InstrumentIconTile.js";
 import { KindSubtotals } from "./KindSubtotals.js";
+import type { DividendsByInstrument } from "../hooks/use-dividends-by-instrument.js";
+import { DividendsReceivedIndicator } from "./DividendsReceivedIndicator.js";
 import { RealizedGainsIndicator } from "./RealizedGainsIndicator.js";
 
 export interface HoldingsTableProps {
@@ -71,6 +73,12 @@ export interface HoldingsTableProps {
    * Omitted, the table is holdings only, as before.
    */
   readonly cash?: CashBlockResponse | undefined;
+  /**
+   * Each line's all-time dividends (`useDividendsByInstrument`), printed as a
+   * sub-line beside the realised result. Omitted — or still loading, or
+   * refused — the rows simply carry no such line.
+   */
+  readonly dividends?: DividendsByInstrument | undefined;
 }
 
 /**
@@ -263,6 +271,7 @@ export function HoldingsTable({
   onEnterPrice,
   onAddTransaction,
   cash,
+  dividends,
 }: HoldingsTableProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -550,6 +559,10 @@ export function HoldingsTable({
                 </div>
                 <div className="holdings-row-extra">
                   <RealizedGainsIndicator gains={holding.realizedGains} />
+                  <DividendsReceivedIndicator
+                    dividends={dividends?.byInstrument.get(holding.instrumentId)}
+                    currency={dividends?.currency}
+                  />
                 </div>
               </div>
             );
