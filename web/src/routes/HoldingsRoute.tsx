@@ -42,6 +42,7 @@ import {
 } from "../lib/positions.js";
 import { toAutomatedFigure } from "../lib/synthetic-figure.js";
 import { DESKTOP_BREAKPOINT_QUERY, useMediaQuery } from "../hooks/use-media-query.js";
+import { useDividendsByInstrument } from "../hooks/use-dividends-by-instrument.js";
 import { AddTransactionEmptyAction } from "../components/AddTransactionEmptyAction.js";
 import { EmptyState } from "../components/EmptyState.js";
 import { PanelLoading } from "../components/PanelLoading.js";
@@ -231,6 +232,7 @@ export function HoldingsRoute() {
   // `enabled`. Not a preference: an unconditional second valuation read here is
   // exactly the per-load request growth
   // `holdings-history-status-request-volume.spec.ts` was written to pin.
+  const dividends = useDividendsByInstrument();
   const closedQuery = useQuery({
     ...closedPositionsQueryOptions(),
     enabled: tab === TAB_CLOSED,
@@ -506,6 +508,7 @@ export function HoldingsRoute() {
                   allocation={allocation}
                   cash={cash}
                   onEnterPrice={setManualPriceHolding}
+                  dividends={dividends}
                   onAddTransaction={() => setAddTransactionOpen(true)}
                 />
               ) : (
@@ -514,6 +517,7 @@ export function HoldingsRoute() {
                   allocation={allocation}
                   cash={cash}
                   onEnterPrice={setManualPriceHolding}
+                  dividends={dividends}
                 />
               )}
             </>

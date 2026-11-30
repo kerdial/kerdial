@@ -4,6 +4,7 @@ import type { AllocationResult } from "../../lib/allocation.js";
 import { shownCash } from "../../lib/cash-position.js";
 import { PORTFOLIO_COPY } from "../../lib/copy/portfolios.js";
 import { EMPTY_STATE_COPY } from "../../lib/empty-states.js";
+import { useDividendsByInstrument } from "../../hooks/use-dividends-by-instrument.js";
 import { AddTransactionEmptyAction } from "../AddTransactionEmptyAction.js";
 import { EmptyState } from "../EmptyState.js";
 import { HoldingsCardList } from "../HoldingsCardList.js";
@@ -32,6 +33,7 @@ export function PortfolioDetailPositionsTab({
   isDesktop,
   onEnterPrice,
 }: PortfolioDetailPositionsTabProps) {
+  const dividends = useDividendsByInstrument(portfolioId);
   return (
     <div data-testid="portfolio-detail-tab-panel-positions" role="tabpanel" className="k-pf-stack">
       {holdingsQuery.isLoading && (
@@ -104,6 +106,7 @@ export function PortfolioDetailPositionsTab({
               allocation={allocation}
               cash={shownCash(holdingsQuery.data)}
               onEnterPrice={onEnterPrice}
+              dividends={dividends}
             />
           ) : (
             <HoldingsCardList
@@ -111,6 +114,7 @@ export function PortfolioDetailPositionsTab({
               allocation={allocation}
               cash={shownCash(holdingsQuery.data)}
               onEnterPrice={onEnterPrice}
+              dividends={dividends}
             />
           )}
         </>

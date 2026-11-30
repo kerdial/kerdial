@@ -14,7 +14,12 @@ import {
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as apiClient from "../lib/api-client.js";
-import type { CashBlockResponse, HoldingResponse } from "../lib/api-client.js";
+import type {
+  CashBlockResponse,
+  DividendInstrumentRow,
+  HoldingResponse,
+} from "../lib/api-client.js";
+import type { DividendsByInstrument } from "../hooks/use-dividends-by-instrument.js";
 import { computeAllocation } from "../lib/allocation.js";
 import { allocationInputOf } from "../lib/cash-position.js";
 import { HoldingsTable } from "./HoldingsTable.js";
@@ -102,6 +107,7 @@ async function renderTable(
   holdings: readonly HoldingResponse[],
   onEnterPrice?: (h: HoldingResponse) => void,
   onAddTransaction?: (h: HoldingResponse) => void,
+  dividends?: DividendsByInstrument,
 ): Promise<void> {
   const allocation = computeAllocation({
     holdings: holdings.map((h) => ({
@@ -125,6 +131,7 @@ async function renderTable(
               allocation={allocation}
               onEnterPrice={onEnterPrice}
               onAddTransaction={onAddTransaction}
+              dividends={dividends}
             />
           </Tooltip.Provider>
         </QueryClientProvider>
@@ -399,6 +406,43 @@ describe("<HoldingsTable> — AC144: the realized-gains indicator (collapsed, no
   it("renders no indicator at all for a holding with no realized gains", async () => {
     await renderTable([holding({ realizedGains: [] })]);
     expect(screen.queryByTestId("holding-realized-gains-indicator")).not.toBeInTheDocument();
+  });
+});
+
+describe("<HoldingsTable> — the dividends-received sub-line", () => {
+  const paid = (over: Partial<DividendInstrumentRow> = {}): DividendsByInstrument => {
+    const row: DividendInstrumentRow = {
+      instrumentId: holding().instrumentId,
+      displayName: "Apple",
+      symbol: "AAPL",
+      hasIcon: false,
+      grossBase: "124.50",
+      withholdingBase: "18.60",
+      paymentCount: 3,
+      ...over,
+    };
+    return { byInstrument: new Map([[row.instrumentId, row]]), currency: "EUR" };
+  };
+
+  it("prints the gross amount and the payment count, un-netted, for a line that paid", async () => {
+    await renderTable([holding()], undefined, undefined, paid());
+
+    const indicator = screen.getByTestId("holding-dividends-indicator");
+    expect(indicator).toHaveTextContent("Dividendes bruts perçus (3) : 124.50 EUR");
+    // Gross, as on the Dividendes screen: the withholding is not subtracted.
+    expect(indicator).not.toHaveTextContent("105.90");
+  });
+
+  it("renders nothing for a line the summary does not list", async () => {
+    await renderTable([holding()], undefined, undefined, paid({ instrumentId: "another-one" }));
+    expect(screen.queryByTestId("holding-dividends-indicator")).not.toBeInTheDocument();
+  });
+
+  it("renders a dash rather than a figure when the amount does not parse", async () => {
+    await renderTable([holding()], undefined, undefined, paid({ grossBase: "not-a-number" }));
+    expect(screen.getByTestId("holding-dividends-indicator")).toHaveTextContent(
+      "Dividendes bruts perçus (3) : —",
+    );
   });
 });
 

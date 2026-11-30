@@ -38,6 +38,8 @@ import {
 import { Figure } from "./Figure.js";
 import { InstrumentIconTile } from "./InstrumentIconTile.js";
 import { KindSubtotals } from "./KindSubtotals.js";
+import type { DividendsByInstrument } from "../hooks/use-dividends-by-instrument.js";
+import { DividendsReceivedIndicator } from "./DividendsReceivedIndicator.js";
 import { RealizedGainsIndicator } from "./RealizedGainsIndicator.js";
 
 export interface HoldingsCardListProps {
@@ -48,6 +50,8 @@ export interface HoldingsCardListProps {
   readonly onEnterPrice?: (holding: HoldingResponse) => void;
   /** The cash block when there is cash to show — `HoldingsTable`'s own prop of this name. */
   readonly cash?: CashBlockResponse | undefined;
+  /** Each line's dividends — `HoldingsTable`'s own prop of this name. */
+  readonly dividends?: DividendsByInstrument | undefined;
 }
 
 /** The mono tile is a monogram, never a ticker — see `HoldingsTable.tsx`'s header. */
@@ -178,6 +182,7 @@ export function HoldingsCardList({
   allocation,
   onEnterPrice,
   cash,
+  dividends,
 }: HoldingsCardListProps) {
   const allocationByInstrumentId = useMemo(() => rowMap(allocation.rows), [allocation.rows]);
   // The table sorts from its column headers; cards have no header row, so the
@@ -364,6 +369,10 @@ export function HoldingsCardList({
             </div>
 
             <RealizedGainsIndicator gains={holding.realizedGains} />
+            <DividendsReceivedIndicator
+              dividends={dividends?.byInstrument.get(holding.instrumentId)}
+              currency={dividends?.currency}
+            />
           </li>
         );
       })}
