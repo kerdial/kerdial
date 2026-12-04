@@ -42,9 +42,10 @@ import { toAutomatedFigure } from "../lib/synthetic-figure.js";
  *
  * Both series are the server's own points, start-of-day pre-flow (FR-262):
  * a deposit dated D moves *both* lines on D+1, so the gap never jumps a day
- * early on one line. The y domain always includes zero — a chart of "how much
- * did I put in vs. what is it worth" with a floor at the smallest value would
- * make a 2 % gap look like a doubling. Contributions are drawn dashed and
+ * early on one line. By default the y domain includes zero — a chart of "how
+ * much did I put in vs. what is it worth" with a floor at the smallest value
+ * makes a 2 % gap look like a doubling; a caller that states the proportions
+ * elsewhere (the Performance screen's gain bar) may ask for `domain="data"`. Contributions are drawn dashed and
  * behind, in the design's neutral ink (`--chart-6`), the same treatment the
  * indexed chart used to give its reference line; the value line takes the
  * trend colour (gain when the last value is above the first).
@@ -77,6 +78,8 @@ export interface InvestedCapitalChartProps {
   /** The `netContributions` series through the same `toValuePointSeries` mapper; aligned by date. */
   readonly contributions: readonly ValuePoint[];
   readonly currency: string;
+  /** The y domain — see {@link InvestedCapitalGeometryOptions.domain}. Defaults to `"zero"`. */
+  readonly domain?: "zero" | "data";
 }
 
 export interface InvestedCapitalRow {
@@ -136,9 +139,10 @@ function niceStep(range: Decimal): Decimal {
  */
 export interface InvestedCapitalGeometryOptions {
   /**
-   * `"zero"` (default, this screen): the domain always includes zero, so the
-   * gap between the lines reads at its true proportion. `"data"` (the
-   * dashboard hero): the domain is the drawn amounts' own range, padded by
+   * `"zero"` (default): the domain always includes zero, so the gap between
+   * the lines reads at its true proportion. `"data"` (the dashboard hero, and
+   * the Performance screen since its gain bar took over stating the true
+   * proportions): the domain is the drawn amounts' own range, padded by
    * {@link DATA_DOMAIN_PAD} on each side, so the movement fills the plot.
    */
   readonly domain?: "zero" | "data";
@@ -300,10 +304,11 @@ export function InvestedCapitalChart({
   value,
   contributions,
   currency,
+  domain = "zero",
 }: InvestedCapitalChartProps) {
   const geometry = useMemo(
-    () => buildInvestedCapitalGeometry(value, contributions),
-    [value, contributions],
+    () => buildInvestedCapitalGeometry(value, contributions, { domain }),
+    [value, contributions, domain],
   );
   const [hovered, setHovered] = useState<number | undefined>(undefined);
   const scale = resolveMinorUnit(currency);
@@ -452,49 +457,52 @@ export function InvestedCapitalChart({
       {/* Four money columns need ~330px; a 360px phone's card has ~290. The
           table scrolls inside its own box rather than pushing the card wider
           (AC-8). */}
-      <p id={captionId} className="perf-ret-caption">
-        {PERFORMANCE_COPY.investedTableCaption}
-      </p>
-      <div className="perf-table-scroll">
-        <table
-          data-testid="invested-capital-table"
-          className="perf-ret-table"
-          aria-labelledby={captionId}
-        >
-          <thead>
-            <tr>
-              <th scope="col">{PERFORMANCE_COPY.investedColumnDate}</th>
-              <th scope="col">{PERFORMANCE_COPY.investedColumnValue}</th>
-              <th scope="col">{PERFORMANCE_COPY.investedColumnContributions}</th>
-              <th scope="col">{PERFORMANCE_COPY.investedColumnGap}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {geometry.tableIndices.map((index) => {
-              const row = rows[index];
-              if (row === undefined) return null;
-              return (
-                <tr
-                  key={row.date}
-                  tabIndex={0}
-                  data-testid="invested-capital-row"
-                  data-date={row.date}
-                  data-active={activeIndex === index ? "true" : undefined}
-                  onMouseEnter={() => setHovered(index)}
-                  onMouseLeave={() => setHovered(undefined)}
-                  onFocus={() => setHovered(index)}
-                  onBlur={() => setHovered(undefined)}
-                >
-                  <td className="k-num">{row.date}</td>
-                  <td className="perf-ret-cell-num">{amountCell(row.value)}</td>
-                  <td className="perf-ret-cell-num">{amountCell(row.contributions)}</td>
-                  <td className="perf-ret-cell-num">{amountCell(row.gap)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <details className="perf-details" data-testid="invested-capital-details">
+        <summary>{PERFORMANCE_COPY.tableToggle}</summary>
+        <p id={captionId} className="perf-ret-caption">
+          {PERFORMANCE_COPY.investedTableCaption}
+        </p>
+        <div className="perf-table-scroll">
+          <table
+            data-testid="invested-capital-table"
+            className="perf-ret-table"
+            aria-labelledby={captionId}
+          >
+            <thead>
+              <tr>
+                <th scope="col">{PERFORMANCE_COPY.investedColumnDate}</th>
+                <th scope="col">{PERFORMANCE_COPY.investedColumnValue}</th>
+                <th scope="col">{PERFORMANCE_COPY.investedColumnContributions}</th>
+                <th scope="col">{PERFORMANCE_COPY.investedColumnGap}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {geometry.tableIndices.map((index) => {
+                const row = rows[index];
+                if (row === undefined) return null;
+                return (
+                  <tr
+                    key={row.date}
+                    tabIndex={0}
+                    data-testid="invested-capital-row"
+                    data-date={row.date}
+                    data-active={activeIndex === index ? "true" : undefined}
+                    onMouseEnter={() => setHovered(index)}
+                    onMouseLeave={() => setHovered(undefined)}
+                    onFocus={() => setHovered(index)}
+                    onBlur={() => setHovered(undefined)}
+                  >
+                    <td className="k-num">{row.date}</td>
+                    <td className="perf-ret-cell-num">{amountCell(row.value)}</td>
+                    <td className="perf-ret-cell-num">{amountCell(row.contributions)}</td>
+                    <td className="perf-ret-cell-num">{amountCell(row.gap)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </details>
     </div>
   );
 }

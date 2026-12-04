@@ -307,6 +307,62 @@ describe("<PerformanceView>", () => {
     expect(mockedApiClient.fetchValueSeries).toHaveBeenCalledTimes(1);
   });
 
+  it("answers the three questions from the one series read: the gain bridge, the months' tally and the deepest fall", async () => {
+    mockedApiClient.fetchOverview.mockResolvedValue(
+      overview({ available: true, cumulative: "0.045" }, { converged: true, rate: "0.04" }),
+    );
+    mockedApiClient.fetchValueSeries.mockResolvedValue({
+      from: "2025-08-21",
+      to: "2026-08-21",
+      baseCurrency: "EUR",
+      points: [
+        { date: "2025-08-31", value: "1000.00", netContributions: "900.00" },
+        // +10 % in September, on the market alone.
+        { date: "2025-09-30", value: "1100.00", netContributions: "900.00" },
+        // 500 paid in, then −5 % : 1600 → 1520.
+        { date: "2025-10-01", value: "1600.00", netContributions: "1400.00" },
+        { date: "2025-10-31", value: "1520.00", netContributions: "1400.00" },
+      ],
+    });
+    await renderRoute();
+
+    // 1520 − 1000 − 500 paid in = 20 gained; the deposit is not a gain.
+    expect(await screen.findByTestId("performance-gain")).toHaveTextContent("20.00 EUR");
+    expect(screen.getByTestId("performance-bridge-start")).toHaveTextContent("1 000.00 EUR");
+    expect(screen.getByTestId("performance-bridge-flows")).toHaveTextContent("Versements nets");
+    expect(screen.getByTestId("performance-bridge-flows")).toHaveTextContent("500.00 EUR");
+    expect(screen.getByTestId("performance-bridge-total")).toHaveTextContent("1 520.00 EUR");
+
+    // October is a losing month although the value rose by 420: flows are out.
+    expect(screen.getByTestId("performance-positive-months")).toHaveTextContent("1 sur 2");
+    expect(screen.getByTestId("performance-worst-month")).toHaveTextContent("10/2025");
+    expect(screen.getByTestId("performance-worst-month")).toHaveTextContent("−5.00%");
+    expect(screen.getByTestId("performance-drawdown-value")).toHaveTextContent("−5.00%");
+    expect(screen.getByTestId("drawdown-episode")).toHaveTextContent(
+      "du 2025-10-01 au 2025-10-31, plus haut pas encore retrouvé",
+    );
+    expect(mockedApiClient.fetchValueSeries).toHaveBeenCalledTimes(1);
+  });
+
+  it("says the gain cannot be computed when the capital paid in is unreadable at an end of the period", async () => {
+    mockedApiClient.fetchOverview.mockResolvedValue(
+      overview({ available: true, cumulative: "0.01" }, { converged: true, rate: "0.01" }),
+    );
+    mockedApiClient.fetchValueSeries.mockResolvedValue({
+      from: "2025-08-21",
+      to: "2026-08-21",
+      baseCurrency: "EUR",
+      points: [
+        { date: "2025-08-21", value: "1000.00", netContributions: "900.00" },
+        { date: "2025-08-22", value: "1100.00", netContributions: "not-a-decimal" },
+      ],
+    });
+    await renderRoute();
+
+    expect(await screen.findByTestId("performance-bridge-unavailable")).toBeInTheDocument();
+    expect(screen.queryByTestId("performance-gain")).not.toBeInTheDocument();
+  });
+
   it("counts an unreadable netContributions decimal and says so, while the value line still draws", async () => {
     mockedApiClient.fetchOverview.mockResolvedValue(
       overview({ available: true, cumulative: "0.01" }, { converged: true, rate: "0.01" }),

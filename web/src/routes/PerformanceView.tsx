@@ -6,10 +6,21 @@ import { PERFORMANCE_COPY } from "../lib/copy/performance.js";
 import { PageHeader } from "../components/PageHeader.js";
 import { PanelLoading } from "../components/PanelLoading.js";
 import { PeriodSelector } from "../components/PeriodSelector.js";
-import { PeriodReturnChart } from "../components/PeriodReturnChart.js";
+import { PeriodReturnChart, periodLabel } from "../components/PeriodReturnChart.js";
 import { InvestedCapitalChart } from "../components/InvestedCapitalChart.js";
+import { DrawdownChart } from "../components/DrawdownChart.js";
+import { GainBridge } from "../components/GainBridge.js";
 import { ValuationErrorState } from "../components/ValuationErrorState.js";
-import { Banner, Card, JargonTerm, Select, StatTile } from "../components/ui/index.js";
+import { Banner, Card, Icon, JargonTerm, Select } from "../components/ui/index.js";
+import { parseDecimalString, toDecimalString, type Decimal } from "@kerdial/core-decimal";
+import { resolveMinorUnit } from "../lib/currency-scale.js";
+import { computePeriodReturns } from "../lib/period-returns.js";
+import {
+  buildReturnIndex,
+  computeDrawdown,
+  computePeriodBridge,
+  summariseMonths,
+} from "../lib/performance-story.js";
 import type { MwrResponse, TwrResponse } from "../lib/api-client.js";
 import { portfolioSelectOptions } from "../lib/portfolio-options.js";
 import { Figure } from "../components/Figure.js";
@@ -28,6 +39,16 @@ import { ReturnUnavailable } from "../components/ReturnUnavailable.js";
 
 /**
  * Performance — the dedicated destination for the return figures.
+ *
+ * ## Three questions, in the order a reader asks them
+ *
+ * **How much did I gain** (the period's gain in euros, the bar from the start
+ * value to the end value, the curve against the capital paid in), **how fast**
+ * (the two rates and the rate per day, week, month or year) and **how rough**
+ * (the deepest fall from a high, the extreme months, the fall day by day).
+ * How the figures are computed closes the screen as a quiet footer. The gain,
+ * the months' tally and the falls are read off the value series the screen
+ * already fetches — `performance-story.ts` — so the layout added no request.
  *
  * Router-agnostic, deliberately: this file never imports `router.js`, so it is
  * directly testable without pulling the whole route tree (and with it
@@ -84,6 +105,22 @@ import { ReturnUnavailable } from "../components/ReturnUnavailable.js";
  * most. Should the list read itself fail, the id is trusted as given — a
  * broken list must not blank a screen the `:id` routes can still serve.
  */
+const TONE_ICON = { gain: "trending-up", loss: "trending-down", flat: "arrow-right" } as const;
+
+/** A server decimal that fails to parse tints nothing, rather than throwing out of the render. */
+function tryDecimal(amount: string): Decimal | undefined {
+  try {
+    return parseDecimalString(amount);
+  } catch {
+    return undefined;
+  }
+}
+
+function toneOf(value: Decimal | undefined): "gain" | "loss" | "flat" | undefined {
+  if (value === undefined) return undefined;
+  return value.gt(0) ? "gain" : value.lt(0) ? "loss" : "flat";
+}
+
 /** What both scopes' responses share, and all this screen reads of either. */
 interface PerformanceFigures {
   readonly from: string;
@@ -176,6 +213,26 @@ export function PerformanceView({
   );
   const dates = useMemo(() => portfolioSeries.points.map((point) => point.date), [portfolioSeries]);
 
+  // The three figures the wire does not carry, all read off that one series
+  // (`performance-story.ts`): the period's gain, the flow-neutral index the
+  // bars and the drawdown are drawn from, and the months' tally.
+  const currency = seriesQuery.data?.baseCurrency ?? "";
+  const bridge = useMemo(
+    () => computePeriodBridge(portfolioSeries.points, contributionsSeries.points),
+    [portfolioSeries, contributionsSeries],
+  );
+  const returnIndex = useMemo(
+    () => buildReturnIndex(portfolioSeries.points, contributionsSeries.points),
+    [portfolioSeries, contributionsSeries],
+  );
+  const drawdown = useMemo(() => computeDrawdown(returnIndex), [returnIndex]);
+  const months = useMemo(
+    () => summariseMonths(computePeriodReturns(returnIndex, "month").returns),
+    [returnIndex],
+  );
+  const gainTone = bridge === undefined ? undefined : toneOf(tryDecimal(bridge.gain));
+  const twrTone = twr?.available === true ? toneOf(tryDecimal(twr.cumulative ?? "0")) : undefined;
+
   return (
     <section data-testid="performance-screen">
       <PageHeader
@@ -218,41 +275,159 @@ export function PerformanceView({
       )}
 
       {figures !== undefined && (
-        <>
+        <div className="perf-stack">
+          {/* 1 — how much. The gain in euros, the bar that shows where the end
+              value comes from, then the curve against the capital paid in.
+              The card owns the series' loading, error and empty states, since
+              it is the first surface drawn from that read. */}
+          <Card padding="lg" data-testid="performance-invested-card">
+            <div className="perf-question-head">
+              <h2 className="perf-question">{PERFORMANCE_COPY.gainQuestion}</h2>
+              {bridge !== undefined && (
+                <span className="perf-gain" data-tone={gainTone} data-testid="performance-gain">
+                  <Figure
+                    value={toAutomatedFigure(bridge.gain, currency)}
+                    scale={resolveMinorUnit(currency)}
+                    showProvenance={false}
+                  />
+                </span>
+              )}
+            </div>
+
+            {seriesQuery.isPending && (
+              <PanelLoading
+                panelLabel={PERFORMANCE_COPY.loadingSeries}
+                testId="performance-series-loading"
+              />
+            )}
+
+            {seriesQuery.isError && (
+              <ValuationErrorState
+                error={seriesQuery.error}
+                testId="performance-series-error"
+                panelLabel={PERFORMANCE_COPY.seriesPanel}
+              />
+            )}
+
+            {seriesQuery.data !== undefined && dates.length === 0 && (
+              <p data-testid="performance-series-empty" className="perf-note">
+                {PERFORMANCE_COPY.seriesEmpty}
+              </p>
+            )}
+
+            {bridge !== undefined && <GainBridge bridge={bridge} currency={currency} />}
+            {seriesQuery.data !== undefined && dates.length > 1 && bridge === undefined && (
+              <p data-testid="performance-bridge-unavailable" className="perf-note-warn">
+                {PERFORMANCE_COPY.bridgeUnavailable}
+              </p>
+            )}
+
+            {seriesQuery.data !== undefined && dates.length > 0 && (
+              <>
+                <h3 className="perf-chart-caption">{PERFORMANCE_COPY.investedTitle}</h3>
+                <InvestedCapitalChart
+                  value={portfolioSeries.points}
+                  contributions={contributionsSeries.points}
+                  currency={currency}
+                  // The bar above states the true proportions; the curve is
+                  // free to fill its plot with the movement itself.
+                  domain="data"
+                />
+              </>
+            )}
+
+            {/* The two ways a drawn line can be less than the data claims —
+                each stated, never left to the shape of the curve. */}
+            {portfolioSeries.droppedCount > 0 && (
+              <p data-testid="performance-series-dropped" className="perf-note-warn">
+                {fill(PERFORMANCE_COPY.seriesDropped, {
+                  count: String(portfolioSeries.droppedCount),
+                })}
+              </p>
+            )}
+            {contributionsSeries.droppedCount > 0 && (
+              <p data-testid="performance-invested-dropped" className="perf-note-warn">
+                {fill(PERFORMANCE_COPY.investedDropped, {
+                  count: String(contributionsSeries.droppedCount),
+                })}
+              </p>
+            )}
+          </Card>
+
+          {/* 2 — how fast. The two rates, then the same rate cut by day, week,
+              month or year. The bars read the flow-neutral index, so a deposit
+              is never a good month. */}
           <Card padding="lg" data-testid="performance-returns">
-            <div className="perf-returns">
-              <StatTile
-                data-testid="performance-twr"
-                label={PERFORMANCE_COPY.twr}
-                hintTerm="twr"
-                value={
-                  twr?.available === true ? (
-                    <span data-testid="performance-twr-value">
-                      <Figure value={toAutomatedFigure(twr.cumulative ?? "0")} kind="percentage" />
+            <div className="perf-split">
+              <div className="perf-side">
+                <h2 className="perf-question">{PERFORMANCE_COPY.paceQuestion}</h2>
+                <div className="perf-tile" data-tone={twrTone} data-testid="performance-twr">
+                  <div className="perf-tile-head">
+                    <span className="micro-label">
+                      <JargonTerm term="twr">{PERFORMANCE_COPY.twr}</JargonTerm>
                     </span>
-                  ) : (
-                    <span data-testid="performance-twr-unavailable-value" className="perf-absent">
-                      {COMMON_COPY.unavailable}
-                    </span>
-                  )
-                }
-              />
-              <StatTile
-                data-testid="performance-mwr"
-                label={PERFORMANCE_COPY.mwr}
-                hintTerm="mwr"
-                value={
-                  mwr?.converged === true ? (
-                    <span data-testid="performance-mwr-value">
-                      <Figure value={toAutomatedFigure(mwr.rate ?? "0")} kind="percentage" />
-                    </span>
-                  ) : (
-                    <span data-testid="performance-mwr-unavailable-value" className="perf-absent">
-                      {COMMON_COPY.unavailable}
-                    </span>
-                  )
-                }
-              />
+                    {twrTone !== undefined && (
+                      <span className="perf-tile-icon" aria-hidden="true">
+                        <Icon name={TONE_ICON[twrTone]} size="sm" />
+                      </span>
+                    )}
+                  </div>
+                  <div className="perf-tile-big">
+                    {twr?.available === true ? (
+                      <span data-testid="performance-twr-value">
+                        <Figure
+                          value={toAutomatedFigure(twr.cumulative ?? "0")}
+                          kind="percentage"
+                        />
+                      </span>
+                    ) : (
+                      <span data-testid="performance-twr-unavailable-value" className="perf-absent">
+                        {COMMON_COPY.unavailable}
+                      </span>
+                    )}
+                  </div>
+                  <div className="perf-tile-sub">{PERFORMANCE_COPY.twrSub}</div>
+                </div>
+
+                <dl className="perf-facts">
+                  <div data-testid="performance-mwr">
+                    <dt>
+                      <JargonTerm term="mwr">{PERFORMANCE_COPY.mwr}</JargonTerm>
+                    </dt>
+                    <dd>
+                      {mwr?.converged === true ? (
+                        <span data-testid="performance-mwr-value">
+                          <Figure value={toAutomatedFigure(mwr.rate ?? "0")} kind="percentage" />
+                        </span>
+                      ) : (
+                        <span
+                          data-testid="performance-mwr-unavailable-value"
+                          className="perf-absent"
+                        >
+                          {COMMON_COPY.unavailable}
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+                  {months !== undefined && (
+                    <div data-testid="performance-positive-months">
+                      <dt>{PERFORMANCE_COPY.positiveMonths}</dt>
+                      <dd className="k-num">
+                        {fill(PERFORMANCE_COPY.positiveMonthsValue, {
+                          positive: String(months.positive),
+                          total: String(months.total),
+                        })}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              </div>
+
+              {seriesQuery.data !== undefined && dates.length > 0 && (
+                <div className="perf-main" data-testid="performance-period-return-card">
+                  <PeriodReturnChart points={returnIndex} showTitle={false} />
+                </div>
+              )}
             </div>
 
             {/* An unavailable figure states *why*. The wire carries a `reason`
@@ -274,7 +449,79 @@ export function PerformanceView({
             )}
           </Card>
 
-          <Card data-testid="performance-method">
+          {/* 3 — how rough. The deepest fall from a high and the two extreme
+              months, then the fall day by day. Needs two days of index: with
+              fewer there is no high to fall from. */}
+          {drawdown.points.length > 1 && (
+            <Card padding="lg" data-testid="performance-shocks">
+              <div className="perf-split">
+                <div className="perf-side">
+                  <h2 className="perf-question">{PERFORMANCE_COPY.shocksQuestion}</h2>
+                  <div
+                    className="perf-tile"
+                    data-tone={drawdown.max === undefined ? undefined : "loss"}
+                    data-testid="performance-drawdown"
+                  >
+                    <div className="perf-tile-head">
+                      <span className="micro-label">{PERFORMANCE_COPY.drawdownMax}</span>
+                      {drawdown.max !== undefined && (
+                        <span className="perf-tile-icon" aria-hidden="true">
+                          <Icon name={TONE_ICON.loss} size="sm" />
+                        </span>
+                      )}
+                    </div>
+                    <div className="perf-tile-big">
+                      {drawdown.max === undefined ? (
+                        <span className="perf-absent">{PERFORMANCE_COPY.drawdownNone}</span>
+                      ) : (
+                        <span data-testid="performance-drawdown-value">
+                          <Figure
+                            value={toAutomatedFigure(toDecimalString(drawdown.max.pct))}
+                            kind="percentage"
+                          />
+                        </span>
+                      )}
+                    </div>
+                    <div className="perf-tile-sub">{PERFORMANCE_COPY.drawdownSub}</div>
+                  </div>
+
+                  {months !== undefined && months.total > 1 && (
+                    <dl className="perf-facts">
+                      {(
+                        [
+                          ["worst", PERFORMANCE_COPY.worstMonth, months.worst],
+                          ["best", PERFORMANCE_COPY.bestMonth, months.best],
+                        ] as const
+                      ).map(([key, label, entry]) => (
+                        <div key={key} data-testid={`performance-${key}-month`}>
+                          <dt>
+                            {label}{" "}
+                            <span className="k-num">({periodLabel(entry.period, "month")})</span>
+                          </dt>
+                          <dd data-tone={toneOf(entry.pct)}>
+                            {entry.pct !== undefined && (
+                              <Figure
+                                value={toAutomatedFigure(toDecimalString(entry.pct))}
+                                kind="percentage"
+                              />
+                            )}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                </div>
+
+                <div className="perf-main">
+                  <DrawdownChart series={drawdown} />
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {/* How the figures were arrived at, not another figure: a quiet
+              footer under the three answers rather than a card among them. */}
+          <div className="perf-method-foot" data-testid="performance-method">
             <h2 className="perf-section-title">{PERFORMANCE_COPY.methodTitle}</h2>
             {/* portfolio-cash PC-L1: the one sentence that says cash is in the returns. */}
             <p data-testid="performance-method-cash" className="perf-note">
@@ -326,74 +573,8 @@ export function PerformanceView({
                 </div>
               )}
             </dl>
-          </Card>
-
-          {/* The value series in euros against the capital that went
-              in (Σ deposits − Σ withdrawals): the gap is the money's own doing.
-              The card owns the series' loading, error and empty states, since
-              it is the first surface drawn from that read. */}
-          <Card data-testid="performance-invested-card">
-            <div className="perf-chart-head">
-              <h2 className="perf-section-title">{PERFORMANCE_COPY.investedTitle}</h2>
-            </div>
-
-            {seriesQuery.isPending && (
-              <PanelLoading
-                panelLabel={PERFORMANCE_COPY.loadingSeries}
-                testId="performance-series-loading"
-              />
-            )}
-
-            {seriesQuery.isError && (
-              <ValuationErrorState
-                error={seriesQuery.error}
-                testId="performance-series-error"
-                panelLabel={PERFORMANCE_COPY.seriesPanel}
-              />
-            )}
-
-            {seriesQuery.data !== undefined && dates.length === 0 && (
-              <p data-testid="performance-series-empty" className="perf-note">
-                {PERFORMANCE_COPY.seriesEmpty}
-              </p>
-            )}
-
-            {seriesQuery.data !== undefined && dates.length > 0 && (
-              <InvestedCapitalChart
-                value={portfolioSeries.points}
-                contributions={contributionsSeries.points}
-                currency={seriesQuery.data.baseCurrency}
-              />
-            )}
-
-            {/* The two ways a drawn line can be less than the data claims —
-                each stated, never left to the shape of the curve. */}
-            {portfolioSeries.droppedCount > 0 && (
-              <p data-testid="performance-series-dropped" className="perf-note-warn">
-                {fill(PERFORMANCE_COPY.seriesDropped, {
-                  count: String(portfolioSeries.droppedCount),
-                })}
-              </p>
-            )}
-            {contributionsSeries.droppedCount > 0 && (
-              <p data-testid="performance-invested-dropped" className="perf-note-warn">
-                {fill(PERFORMANCE_COPY.investedDropped, {
-                  count: String(contributionsSeries.droppedCount),
-                })}
-              </p>
-            )}
-          </Card>
-
-          {/* The chart above states *how much*, in euros; this
-              states *how fast*, in %, per day/week/month/year — the figure
-              that was asked for. Reuses `portfolioSeries` rather than
-              issuing a second read: same source, same dropped-point count. */}
-          {seriesQuery.data !== undefined && dates.length > 0 && (
-            <Card data-testid="performance-period-return-card">
-              <PeriodReturnChart points={portfolioSeries.points} />
-            </Card>
-          )}
-        </>
+          </div>
+        </div>
       )}
     </section>
   );

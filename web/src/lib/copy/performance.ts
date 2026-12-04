@@ -73,6 +73,35 @@ export type PerformanceCopyKey =
   | "investedColumnValue"
   | "investedColumnContributions"
   | "investedColumnGap"
+  // --- the three questions the screen is laid out on
+  | "gainQuestion"
+  | "paceQuestion"
+  | "shocksQuestion"
+  | "tableToggle"
+  | "bridgeLabel"
+  | "bridgeStart"
+  | "bridgeDeposits"
+  | "bridgeWithdrawals"
+  | "bridgeGains"
+  | "bridgeLosses"
+  | "bridgeTotalAt"
+  | "bridgeNote"
+  | "bridgeUnavailable"
+  | "twrSub"
+  | "positiveMonths"
+  | "positiveMonthsValue"
+  | "drawdownMax"
+  | "drawdownSub"
+  | "drawdownNone"
+  | "worstMonth"
+  | "bestMonth"
+  | "drawdownChartTitle"
+  | "drawdownChartLabel"
+  | "drawdownBelowHigh"
+  | "drawdownAtHigh"
+  | "drawdownEpisode"
+  | "drawdownRecovered"
+  | "drawdownNotRecovered"
   // --- why a return is unavailable, one line per reason code
   | "unavailableZeroBase"
   | "unavailableInsufficientData"
@@ -82,7 +111,8 @@ export type PerformanceCopyKey =
 
 export const PERFORMANCE_COPY = {
   screenTitle: "Performance",
-  screenSubtitle: "Vos rendements sur la période choisie, et comment ils sont calculés.",
+  screenSubtitle:
+    "Ce que votre épargne a fait sur la période choisie : gains, rythme et secousses.",
   loadingPerformance: "de la performance",
   performancePanel: "Performance",
   /** The same two strings the Dividendes filter uses, so the two selectors read as one control. */
@@ -147,6 +177,40 @@ export const PERFORMANCE_COPY = {
   investedColumnValue: "Valeur",
   investedColumnContributions: "Capital investi",
   investedColumnGap: "Écart",
+
+  gainQuestion: "Combien ai-je gagné ?",
+  paceQuestion: "À quel rythme ?",
+  shocksQuestion: "Avec quelles secousses ?",
+  /** The `<summary>` of every table kept under its chart. */
+  tableToggle: "Voir le tableau",
+  bridgeLabel: "De la valeur de départ à la valeur d’arrivée",
+  bridgeStart: "Valeur au {date}",
+  bridgeDeposits: "Versements nets",
+  bridgeWithdrawals: "Retraits nets",
+  bridgeGains: "Gains",
+  bridgeLosses: "Pertes",
+  /** Follows "= <the end value> ". */
+  bridgeTotalAt: "au {date}.",
+  bridgeNote:
+    "Les gains sont la variation de valeur une fois versements et retraits déduits : plus-values, dividendes et intérêts, frais compris.",
+  bridgeUnavailable:
+    "Gain de la période non calculable : le capital investi est illisible au début ou à la fin de la période.",
+  twrSub: "le rendement des placements eux-mêmes, versements neutralisés",
+  positiveMonths: "Mois positifs",
+  positiveMonthsValue: "{positive} sur {total}",
+  drawdownMax: "Baisse maximale",
+  drawdownSub: "du plus haut au plus bas, versements neutralisés",
+  drawdownNone: "Aucune baisse sur cette période",
+  worstMonth: "Pire mois",
+  bestMonth: "Meilleur mois",
+  drawdownChartTitle: "Écart au dernier plus haut, jour par jour",
+  drawdownChartLabel: "Écart du portefeuille à son dernier plus haut, {count} jour(s)",
+  /** Follows "Au {date} : <pct> ". */
+  drawdownBelowHigh: "sous le dernier plus haut",
+  drawdownAtHigh: "au plus haut",
+  drawdownEpisode: "Plus forte baisse : du {peak} au {trough}",
+  drawdownRecovered: ", plus haut retrouvé le {date}.",
+  drawdownNotRecovered: ", plus haut pas encore retrouvé.",
   unavailableZeroBase: "Non calculable : aucun capital investi",
   unavailableInsufficientData: "Non calculable : historique insuffisant",
   unavailableNoRoot: "Non calculable pour ces flux",

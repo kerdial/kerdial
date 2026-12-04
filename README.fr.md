@@ -70,7 +70,7 @@ Toutes les captures montrent des données de démonstration inventées.
 
 ![Positions : chaque ligne avec sa valeur, sa plus-value et son poids](docs/images/holdings.png)
 
-![Performance : rendements pondérés par le temps et par les capitaux](docs/images/performance.png)
+![Performance : le gain de la période, le rendement mois par mois et la plus forte baisse](docs/images/performance.png)
 
 <img src="docs/images/phone.png" alt="La vue d'ensemble sur un téléphone" width="320">
 
