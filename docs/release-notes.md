@@ -6,6 +6,38 @@ from this file above the generated list of changes.
 
 ---
 
+## v0.5.0
+
+### A lighter « Aperçu »
+
+The three cards at the top of the overview are redrawn. The figures are the same; how they are laid out
+is not.
+
+**Value and performance.** The value chart now spans the whole card, under the total. Below it, one tile
+per indicator: the day's change with a small curve of the last thirty points, the gain on invested
+capital, the latent +/−, TWR (with MWR and the period under it) and « Liquidités » with its share of
+the total. The percentage is the large figure on each tile, the amount is under it, and a tile is tinted
+green or red by its sign.
+
+The small marks beside each figure (« M » for a price entered by hand, the clock for a delayed quote, the
+pin for a pinned exchange rate) are gone from this card. What they said is now stated once, on the line
+at the bottom of the card: delayed quotes, how many prices were entered by hand, how many are out of date,
+a pinned rate. A figure that rests on an out-of-date price keeps its orange colour.
+
+« Gain sur capital investi » is the value less the net capital invested at the last point of the chart.
+It is a cumulative figure, not a return over the selected period.
+
+**Répartition des positions.** A thin ring coloured by asset class, with the invested share in its
+centre. The list beside it names the largest positions with their share and value; the rest fold into one
+line. Cash is no longer an arc of the ring: it is stated under the list.
+
+**Exposition.** One breakdown at a time, behind three tabs: « Type », « Pays », « Secteur ». Each is a
+ranked list of thin bars with its percentage.
+
+This is a display change only. The AI-assistant tools and the export are unchanged.
+
+No manual step.
+
 ## v0.4.3
 
 ### Dividends received, on each position
