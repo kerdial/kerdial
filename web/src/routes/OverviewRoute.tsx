@@ -12,7 +12,7 @@ import { PanelLoading } from "../components/PanelLoading.js";
 import { PortfolioValueChart } from "../components/PortfolioValueChart.js";
 import { ValuationErrorState } from "../components/ValuationErrorState.js";
 import { computeAllocation } from "../lib/allocation.js";
-import { allocationInputOf, exposureHoldingsOf } from "../lib/cash-position.js";
+import { CASH_ROW_ID, allocationInputOf, exposureHoldingsOf } from "../lib/cash-position.js";
 import { toValuePointSeries } from "../lib/chart-series.js";
 import {
   computeExposureBreakdown,
@@ -156,6 +156,18 @@ export function OverviewRoute() {
     [holdings],
   );
 
+  // The hero's « Liquidités » tile: the cash row's apportioned share, as the
+  // allocation states it — `units` are whole counts, so the ring's percent is
+  // an exact integer division by 100, never the cash over the total.
+  const cashShare = useMemo(() => {
+    const row = allocation.rows.find((candidate) => candidate.instrumentId === CASH_ROW_ID);
+    if (row?.units === undefined || row.percentageText === undefined) return undefined;
+    return {
+      text: row.percentageText,
+      percent: Math.max(0, Number.parseInt(row.units.toString(), 10) / 100),
+    };
+  }, [allocation]);
+
   // The sector and country bars are a breakdown of the securities alone
   // (shares, ETFs, funds), each adding up to 100 % of those — so they need
   // their own apportionment, over the securities' own sum
@@ -225,6 +237,8 @@ export function OverviewRoute() {
               holdingsQuery.dataUpdatedAt > 0 ? holdingsQuery.dataUpdatedAt : undefined
             }
             periodPhrase={rangePhrase(search.range, custom)}
+            series={{ value: valueSeries.points, contributions: contributionsSeries.points }}
+            cashShare={cashShare}
             chart={
               /* The series read's own region (UR-36): its state never blanks
                  the figures beside it, and the chart is drawn only from data. */

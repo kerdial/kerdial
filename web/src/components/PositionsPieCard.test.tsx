@@ -13,7 +13,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HoldingResponse, HoldingsResponse } from "../lib/api-client.js";
 import { computeAllocation } from "../lib/allocation.js";
 import { OVERVIEW_COPY } from "../lib/copy/overview.js";
-import { Decimal } from "@kerdial/core-decimal";
 import { formatUnitsAsPercentage } from "../lib/allocation.js";
 import { allocationInputOf, CASH_ROW_ID } from "../lib/cash-position.js";
 import {
@@ -21,8 +20,10 @@ import {
   POSITIONS_PIE_MIN_NAMED,
   POSITIONS_PIE_MIN_SHARE_PERCENT,
   PositionsPieCard,
+  investedPercentText,
   legendRows,
   pieSlices,
+  sliceClasses,
   sliceCode,
 } from "./PositionsPieCard.js";
 
@@ -225,7 +226,7 @@ describe("<PositionsPieCard> — shares are the apportioned ones, largest first"
     expect(router.state.location.pathname).toBe(`/instruments/${first.instrumentId}`);
   });
 
-  it("labels an arc with the ticker, else the display name's monogram, draws no marker around the ring, and puts the logo in the legend row only where there is one", async () => {
+  it("draws a thin ring with no code and no marker on it, and puts the logo in the legend row only where there is one", async () => {
     const data = response(
       [
         holding(A, "Air Liquide", "500.00", "SHARE", { symbol: "AI.PA", hasIcon: true }),
@@ -236,19 +237,12 @@ describe("<PositionsPieCard> — shares are the apportioned ones, largest first"
     renderCard(data);
     await screen.findByTestId("positions-pie-card");
 
-    const slices = screen.getAllByTestId("positions-pie-slice");
-    const airLiquide = slices.find((slice) => slice.getAttribute("data-kind") === A)!;
-    const bigCo = slices.find((slice) => slice.getAttribute("data-kind") === B)!;
-    expect(airLiquide.querySelector(".k-donut-slice-code")).toHaveTextContent("AI.PA");
-    expect(bigCo.querySelector(".k-donut-slice-code")).toHaveTextContent("BIG");
-    // No code carries the icon, and no marker sits outside the ring
-    // either: the ring is arcs and codes, and its box has no marker outset.
-    expect(airLiquide.querySelector("img")).toBeNull();
-    expect(bigCo.querySelector("img")).toBeNull();
+    // An 18px band holds no code, and the ring carries no marker: it is arcs
+    // only, in a 200px box with no marker outset.
+    expect(screen.queryByTestId("positions-pie-slice")).not.toBeInTheDocument();
     expect(screen.queryByTestId("positions-pie-marker")).not.toBeInTheDocument();
-    expect(screen.getByTestId("positions-pie-box")).toHaveStyle({ width: "240px", padding: "0px" });
-    // Codes are decoration: the arc's own name is what is announced.
-    expect(airLiquide).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByTestId("positions-pie-box")).toHaveStyle({ width: "200px", padding: "0px" });
+    expect(arcs()[0]).toHaveAttribute("stroke-width", "18");
     // The legend row leads with the logo, and only where there is one —
     // the other row's icon cell is empty, so no request (FR-314).
     const rowIcons = screen.getAllByTestId("positions-pie-row-icon");
@@ -287,9 +281,9 @@ describe("<PositionsPieCard> — shares are the apportioned ones, largest first"
     expect(arcs()[1]).not.toHaveAttribute("data-dimmed");
   });
 
-  it("AC-PIE2-1: names every position at or above 2 % — 2.00 % included — and folds the rest into one « Autres positions » whose share is the exact sum of units", () => {
-    // Thirteen clear the bar (the two 2s are exactly 2.00 %); the one left
-    // (1 %) folds.
+  it("AC-PIE2-1: names the positions at or above 2 %, never more than the legend has rows, and folds the rest into one « Autres positions » whose share is the exact sum of units", () => {
+    // Thirteen clear the bar; the ring names the eight largest, as the legend
+    // does, and the other six (4 + 3 + 3 + 2 + 2 + 1) fold.
     const values = [20, 15, 12, 10, 9, 8, 6, 5, 4, 3, 3, 2, 2, 1];
     const holdings = values.map((value, index) =>
       holding(
@@ -302,14 +296,15 @@ describe("<PositionsPieCard> — shares are the apportioned ones, largest first"
     const allocation = allocationOf(data);
 
     const slices = pieSlices(allocation, holdings);
-    expect(slices).toHaveLength(14);
-    expect(slices.slice(0, 13).map((slice) => slice.label)).toEqual(
-      Array.from({ length: 13 }, (_, index) => `Position ${String(index + 1)}`),
+    expect(slices).toHaveLength(POSITIONS_PIE_LEGEND_ROWS + 1);
+    expect(slices.slice(0, 8).map((slice) => slice.label)).toEqual(
+      Array.from({ length: 8 }, (_, index) => `Position ${String(index + 1)}`),
     );
-    const others = slices[13]!;
+    const others = slices[8]!;
     expect(others.label).toBe(OVERVIEW_COPY.positionsPieOthers);
     expect(others.holding).toBeUndefined();
-    expect(others.percentText).toBe("1.00%");
+    expect(others.count).toBe(6);
+    expect(others.percentText).toBe("15.00%");
     expect(slices.reduce((sum, slice) => sum + slice.percent, 0)).toBeCloseTo(100, 6);
     expect(others.color).toBe("var(--chart-6)");
     expect(POSITIONS_PIE_MIN_SHARE_PERCENT).toBe(2);
@@ -349,60 +344,21 @@ describe("<PositionsPieCard> — shares are the apportioned ones, largest first"
     expect(slices.some((slice) => slice.color === "var(--chart-6)")).toBe(false);
   });
 
-  it("AC-PIE2-4: twelve equal positions get twelve distinct colours, none the tail's grey", () => {
-    const holdings = Array.from({ length: 12 }, (_, index) =>
-      holding(
-        `${String(index + 1).padStart(8, "0")}-0000-4000-8000-000000000000`,
-        `Position ${String(index + 1)}`,
-        "1",
-      ),
-    );
-    const slices = pieSlices(allocationOf(response(holdings, "12")), holdings);
-    expect(slices).toHaveLength(12);
-    const colours = new Set(slices.map((slice) => slice.color));
-    expect(colours.size).toBe(12);
-    expect(colours.has("var(--chart-6)")).toBe(false);
-  });
-
-  it("AC-PIE2-4: past the twelfth arc the palette cycles — no named arc is the tail's grey and no two adjacent arcs share a colour", () => {
-    // 24 positions at 4 % and one at 1 %: 24 named through 12 tokens, plus a
-    // grey tail between the last named arc and the first.
+  it("colours each arc by its position's asset class, and only the tail grey", () => {
     const holdings = [
-      ...Array.from({ length: 24 }, (_, index) =>
-        holding(
-          `${String(index + 1).padStart(8, "0")}-0000-4000-8000-000000000000`,
-          `Position ${String(index + 1)}`,
-          "4",
-        ),
-      ),
-      holding("00000025-0000-4000-8000-000000000000", "Position 25", "1"),
+      holding(A, "Share Co", "50", "SHARE"),
+      holding(B, "World ETF", "30", "ETF"),
+      holding(C, "Other Share", "19", "SHARE"),
+      holding("44444444-4444-4444-8444-444444444444", "Crumb", "1", "SHARE"),
     ];
-    const slices = pieSlices(allocationOf(response(holdings, "97")), holdings);
-    expect(slices).toHaveLength(25);
-    const named = slices.slice(0, 24);
-    expect(named.some((slice) => slice.color === "var(--chart-6)")).toBe(false);
-    expect(slices[24]?.color).toBe("var(--chart-6)");
-    for (let index = 1; index < slices.length; index += 1) {
-      expect(slices[index]?.color).not.toBe(slices[index - 1]?.color);
-    }
-    expect(named[12]?.color).toBe(named[0]?.color);
-  });
-
-  it("AC-PIE2-4: thirteen equal positions with no tail do not close the ring on the colour they opened with", () => {
-    const holdings = Array.from({ length: 13 }, (_, index) =>
-      holding(
-        `${String(index + 1).padStart(8, "0")}-0000-4000-8000-000000000000`,
-        `Position ${String(index + 1)}`,
-        "1",
-      ),
-    );
-    const slices = pieSlices(allocationOf(response(holdings, "13")), holdings);
-    expect(slices).toHaveLength(13);
-    const first = slices[0]!;
-    const last = slices[12]!;
-    expect(last.color).not.toBe(first.color);
-    expect(last.color).not.toBe(slices[11]?.color);
-    expect(last.color).not.toBe("var(--chart-6)");
+    const slices = pieSlices(allocationOf(response(holdings, "100")), holdings);
+    expect(slices.map((slice) => slice.color)).toEqual([
+      "var(--class-stock)",
+      "var(--class-etf)",
+      "var(--class-stock)",
+      "var(--chart-6)",
+    ]);
+    expect(sliceClasses(slices)).toEqual(["SHARE", "ETF"]);
   });
 
   it("leaves a row without a share out of the ring rather than drawing it at zero", () => {
@@ -435,32 +391,26 @@ describe("<PositionsPieCard> — the visible legend beside the ring", () => {
     );
   }
 
-  it("shows the eight largest slices as rows and folds the rest into one « n autres positions » row whose share is the exact sum", async () => {
-    // Ten positions at 10 % each: ten arcs (all clear the bar), nine rows.
+  it("names the eight largest positions as rows and states the rest once, in the footer, with the exact sum of their shares", async () => {
+    // Ten positions at 10 % each: eight arcs and rows, and a two-position fold.
     const holdings = equal(10, "100");
     const data = response(holdings, "1000");
     renderCard(data);
     await screen.findByTestId("positions-pie-card");
 
-    expect(arcs()).toHaveLength(10);
+    expect(arcs()).toHaveLength(POSITIONS_PIE_LEGEND_ROWS + 1);
     const rows = screen.getAllByTestId("positions-pie-row");
-    expect(rows).toHaveLength(POSITIONS_PIE_LEGEND_ROWS + 1);
-    const last = rows[rows.length - 1]!;
-    expect(last).toHaveClass("ov-pie-row-more");
-    expect(last.querySelector("[data-testid='positions-pie-name']")).toHaveTextContent(
-      "2 autres positions",
-    );
-    expect(last.querySelector("[data-testid='positions-pie-percent']")).toHaveTextContent("20.00%");
-    // A share of the total, not a position: no value, no link.
-    expect(last.querySelector("[data-testid='positions-pie-value']")).toHaveTextContent("");
-    expect(last).not.toHaveAttribute("data-selectable");
-    // The rows are visible — no `k-visually-hidden` any more.
-    expect(screen.getByTestId("positions-pie-legend")).not.toHaveClass("k-visually-hidden");
+    expect(rows).toHaveLength(POSITIONS_PIE_LEGEND_ROWS);
+    expect(rows.every((row) => row.getAttribute("data-selectable") === "true")).toBe(true);
+    const more = screen.getByTestId("positions-pie-more");
+    expect(more).toHaveTextContent("2 autres positions");
+    expect(screen.getByTestId("positions-pie-more-percent")).toHaveTextContent("20.00%");
+    // The footer also keys the arc colours by class.
+    expect(screen.getByTestId("positions-pie-classes")).toHaveTextContent("Action");
   });
 
-  it("legendRows: the folded row sums the remaining slices' units — the sub-2 % tail included — and counts their positions", () => {
-    // Nine above the bar (10 % … ) plus three tiny ones: 10 slices (9 + Autres),
-    // so the legend is 8 rows + one fold standing for slice 9 and the tail.
+  it("legendRows: the fold is the ring's own tail — its units, its position count — and never a row of the legend", () => {
+    // Nine at 1000 plus three tiny ones: eight named, and a tail of 1 + 3.
     const holdings = [
       ...equal(9, "1000"),
       ...equal(3, "10").map((h, i) =>
@@ -470,18 +420,14 @@ describe("<PositionsPieCard> — the visible legend beside the ring", () => {
     const total = holdings.reduce((sum, h) => sum + Number.parseInt(h.currentValue.amount, 10), 0);
     const data = response(holdings, String(total));
     const slices = pieSlices(allocationOf(data), data.holdings);
-    expect(slices).toHaveLength(10);
+    expect(slices).toHaveLength(POSITIONS_PIE_LEGEND_ROWS + 1);
     const rows = legendRows(slices);
     expect(rows).toHaveLength(POSITIONS_PIE_LEGEND_ROWS + 1);
     const fold = rows[rows.length - 1]!;
     expect(fold.folded).toBe(true);
-    expect(fold.kinds).toEqual(slices.slice(POSITIONS_PIE_LEGEND_ROWS).map((s) => s.key));
-    // 1 position at 1000 + 3 at 10 = 4 positions behind the fold.
+    expect(rows.slice(0, -1).every((row) => !row.folded && row.holding !== undefined)).toBe(true);
     expect(fold.label).toBe("4 autres positions");
-    const expectedUnits = slices
-      .slice(POSITIONS_PIE_LEGEND_ROWS)
-      .reduce((sum, s) => sum.plus(s.units), new Decimal(0));
-    expect(fold.percentText).toBe(formatUnitsAsPercentage(expectedUnits));
+    expect(fold.percentText).toBe(formatUnitsAsPercentage(slices.at(-1)!.units));
   });
 
   it("lights an arc from its legend row and a row from its arc — one active slice for both", async () => {
@@ -509,23 +455,6 @@ describe("<PositionsPieCard> — the visible legend beside the ring", () => {
     fireEvent.mouseEnter(arcs()[1]!);
     expect(rows[1]).toHaveAttribute("data-active", "true");
     expect(rows[0]).not.toHaveAttribute("data-active");
-  });
-
-  it("never draws the lilac and sky hues on adjacent arcs — the pair the validator fails", async () => {
-    const data = response(equal(12, "100"), "1200");
-    renderCard(data);
-    await screen.findByTestId("positions-pie-card");
-    const strokes = arcs().map((arc) => arc.getAttribute("stroke"));
-    const isPair = (a: string | null, b: string | null) =>
-      (a === "var(--chart-3)" && b === "var(--chart-4)") ||
-      (a === "var(--chart-4)" && b === "var(--chart-3)");
-    for (let i = 0; i < strokes.length; i += 1) {
-      const next = strokes[(i + 1) % strokes.length];
-      expect(isPair(strokes[i] ?? null, next ?? null)).toBe(false);
-    }
-    // Still twelve distinct tokens, none the tail's grey (AC-PIE2-4 unchanged).
-    expect(new Set(strokes).size).toBe(12);
-    expect(strokes).not.toContain("var(--chart-6)");
   });
 });
 
@@ -567,40 +496,40 @@ describe("<PositionsPieCard> — the two honest absences", () => {
 });
 
 describe("<PositionsPieCard> — « Liquidités » (AC-578, AC-572)", () => {
-  it("AC-578: cash is one named slice in --class-cash, after the positions and never folded", async () => {
-    // Twelve positions: past the legend's eight-row fold, with cash the
-    // smallest share of all — it must still be its own last row and arc.
+  it("AC-578: cash is off the ring — the centre states the invested share and the footer states « Liquidités » with its share and amount", async () => {
+    // Twelve positions and a little cash: past the legend's eight rows, and
+    // cash still has its own line, never folded into « autres positions ».
     const rows = Array.from({ length: 12 }, (_, i) =>
       holding(`id-${String(i).padStart(2, "0")}`, `Titre ${String(i)}`, "100.00"),
     );
     const data = withCash(response(rows, "1210.00"), "10.00");
-    const slices = pieSlices(allocationOf(data), data.holdings, data.cash);
-    const last = slices.at(-1)!;
-    expect(last.key).toBe(CASH_ROW_ID);
-    expect(last.label).toBe("Liquidités");
-    expect(last.color).toBe("var(--class-cash)");
-    expect(slices.filter((slice) => slice.key === CASH_ROW_ID)).toHaveLength(1);
-    const legend = legendRows(slices);
-    expect(legend.at(-1)).toMatchObject({ key: CASH_ROW_ID, folded: false });
-    expect(legend.find((row) => row.folded)?.kinds).not.toContain(CASH_ROW_ID);
+    const allocation = allocationOf(data);
+    const slices = pieSlices(allocation, data.holdings);
+    expect(slices.map((slice) => slice.key)).not.toContain(CASH_ROW_ID);
+    // The ring is the positions' own: it closes without the cash share.
+    expect(slices.reduce((sum, slice) => sum + slice.percent, 0)).toBeCloseTo(100, 9);
+    expect(legendRows(slices).find((row) => row.folded)?.kinds).not.toContain(CASH_ROW_ID);
+    const cashShare = allocation.rows.find((row) => row.instrumentId === CASH_ROW_ID)!;
 
     renderCard(data);
     const drawn = await screen.findAllByTestId("positions-pie-arc");
-    const cashArc = drawn.find((arc) => arc.getAttribute("data-kind") === CASH_ROW_ID);
-    expect(cashArc).toHaveAttribute("stroke", "var(--class-cash)");
-    expect(cashArc).toHaveAccessibleName(/^Liquidités, /);
-    const cashRow = screen
-      .getAllByTestId("positions-pie-row")
-      .find((row) => row.getAttribute("data-kind") === CASH_ROW_ID);
-    expect(cashRow).toHaveTextContent("Liquidités");
-    expect(cashRow).toHaveTextContent("10.00 EUR");
+    expect(drawn.map((arc) => arc.getAttribute("data-kind"))).not.toContain(CASH_ROW_ID);
+    const center = screen.getByTestId("positions-pie-center");
+    expect(center).toHaveTextContent("Investi");
+    expect(center).toHaveTextContent(investedPercentText(slices));
+    const cash = screen.getByTestId("positions-pie-cash");
+    expect(cash).toHaveTextContent("Liquidités");
+    expect(screen.getByTestId("positions-pie-cash-percent")).toHaveTextContent(
+      cashShare.percentageText!,
+    );
+    expect(screen.getByTestId("positions-pie-cash-value")).toHaveTextContent("10.00 EUR");
   });
 
   it("AC-572: cash -50.00 beside 200.00 of holdings draws no cash arc, and the drawn arcs close the ring", async () => {
     const data = withCash(response([holding(A, "Air Liquide", "200.00")], "150.00"), "-50.00");
     const allocation = allocationOf(data);
     expect(allocation.reconciles).toBe(true);
-    const slices = pieSlices(allocation, data.holdings, data.cash);
+    const slices = pieSlices(allocation, data.holdings);
     expect(slices.map((slice) => slice.key)).not.toContain(CASH_ROW_ID);
     // The ring closes: the drawn percentages sum to exactly the whole circle…
     expect(slices.reduce((sum, slice) => sum + slice.percent, 0)).toBeCloseTo(100, 9);
@@ -614,14 +543,14 @@ describe("<PositionsPieCard> — « Liquidités » (AC-578, AC-572)", () => {
 
   it("AC-573: zero cash adds no slice", () => {
     const data = response([holding(A, "Air Liquide", "200.00")], "200.00");
-    const slices = pieSlices(allocationOf(data), data.holdings, data.cash);
+    const slices = pieSlices(allocationOf(data), data.holdings);
     expect(slices.map((slice) => slice.key)).toEqual([A]);
   });
 
-  it("a cash-only tenant gets a ring of « Liquidités », not the « nothing held » note", async () => {
+  it("a cash-only tenant gets the « Liquidités » line and no ring, not the « nothing held » note", async () => {
     renderCard(withCash(response([], "500.00"), "500.00"));
-    const drawn = await screen.findAllByTestId("positions-pie-arc");
-    expect(drawn.map((arc) => arc.getAttribute("data-kind"))).toEqual([CASH_ROW_ID]);
+    expect(await screen.findByTestId("positions-pie-cash-percent")).toHaveTextContent("100.00%");
+    expect(screen.queryByTestId("positions-pie-arc")).not.toBeInTheDocument();
     expect(screen.queryByTestId("positions-pie-empty")).not.toBeInTheDocument();
   });
 });

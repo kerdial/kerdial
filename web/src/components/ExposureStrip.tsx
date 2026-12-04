@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { Decimal } from "@kerdial/core-decimal";
 import { HOLDINGS_COPY } from "../lib/copy/holdings.js";
-import { Card } from "./ui/index.js";
+import { Card, Tabs, type TabItem } from "./ui/index.js";
 import type { AllocationResult } from "../lib/allocation.js";
 import { CASH_CLASS, assetClassColor, assetClassLabel } from "../lib/asset-class.js";
 import { drawnPercents } from "../lib/cash-position.js";
@@ -19,16 +20,15 @@ import { countryDisplayLabel } from "../lib/country-display.js";
  * Kerdial skin; IR-16's three dimensions) — "what am I exposed to", by instrument kind, by
  * country and by sector.
  *
- * ## Three stacked bars, all at once
+ * ## One ranked list at a time, behind three tabs
  *
- * Until the owner's review of 2026-09-24 this card drew one 240px ring behind
- * a Type · Secteur · Pays segmented control. Beside the positions ring that
- * made two identical shapes side by side, and a two-class ring (Action / ETF)
- * spent a 452×456 card on one number. The three dimensions are now three
- * horizontal stacked bars in one column, each with its dot legend and share —
- * every dimension readable at a glance, no control to find, and a shape that
- * is not the ring's. The card stretches to the positions card's height
- * (`overview.css`).
+ * The card has been a 240px ring behind a segmented control, then three
+ * stacked bars shown at once, each with a wrapped dot legend. The owner's
+ * review of 2026-12-04 found the three multi-hue bars and their legends heavy:
+ * the card is now a Type · Pays · Secteur tab strip over **one** ranked list —
+ * a name, a thin bar and the share per row, bars on one baseline so close
+ * shares compare exactly. The three panels are all rendered and the inactive
+ * two are `hidden`, so a tab switch computes nothing.
  *
  * **Takes the `AllocationResult` as a prop; never calls `computeAllocation`
  * itself.** `OverviewRoute.tsx` computes it once per render pass and passes
@@ -43,16 +43,15 @@ import { countryDisplayLabel } from "../lib/country-display.js";
  * come from `asset-class.ts`'s locked map, so a kind is the same colour here
  * as in every other chart and chip. Sector and country
  * buckets are labelled through the app's single renderer for each code
- * (`sectorDisplayLabel`, `countryDisplayLabel` — the single-site rule) and take an
- * **ordered** neutral palette from the `--chart-*` tokens by rank, with
- * « Non classé » last in the muted tone (A16: a locked per-sector map
- * is the kerdial-skin cycle's decision, not this card's).
+ * (`sectorDisplayLabel`, `countryDisplayLabel` — the single-site rule) and are
+ * all drawn in **one** hue: a row's name is beside its bar, so colour carries
+ * no identity there. « Autres » and « Non classé » take the muted tone.
  *
  * **Sector and country are a breakdown of the securities alone** — shares,
  * ETFs and funds. The route apportions those against their own sum
- * (`exposure-scope.ts`), so each of the two bars adds up to 100 % of the
- * securities; cash, crypto-assets and the other kinds are on the type bar
- * only. Each bar's title says so, since its figures are not shares of the
+ * (`exposure-scope.ts`), so each of the two lists adds up to 100 % of the
+ * securities; cash, crypto-assets and the other kinds are on the type list
+ * only. Each list's title says so, since its figures are not shares of the
  * whole portfolio. With no security held, the bar is replaced by one line.
  *
  * **« Non classé » is a bucket** (FR-13, FR-28, FR-29, AC-34). An ETF with no
@@ -61,11 +60,11 @@ import { countryDisplayLabel } from "../lib/country-display.js";
  * classé ». There is no spinner and no placeholder: the honest answer is a
  * labelled grey segment carrying the share.
  *
- * **No sentence under a bar.** The card used to state the country basis and
+ * **No sentence under a list.** The card used to state the country basis and
  * to flag hand-entered weights under the bars; both were removed at the
- * owner's request — the bars and their legends are the whole card.
+ * owner's request.
  *
- * **The legends carry the percentage but no per-bucket money value.** There is
+ * **The rows carry the percentage but no per-bucket money value.** There is
  * no per-kind monetary subtotal on the wire, and a client-side sum would be a
  * new figure whose merged provenance this card cannot know, so it could not
  * render through `<Figure>` honestly (the "omit what cannot be filled honestly" rule).
@@ -102,37 +101,17 @@ const SECURITIES_SCOPE = "actions, ETF et fonds";
 /** In place of a sector or country bar when the portfolio holds no share, ETF or fund. */
 const NO_SECURITIES_NOTE = "Aucune action, aucun ETF ni fonds en portefeuille.";
 
-/**
- * A16, stated as code: an **ordered** palette keyed by the bucket's rank
- * rather than by what the bucket *is* — one colour per named bucket, six at
- * most (`displayBuckets`). « Non classé » always takes `--chart-6` (the muted
- * tone an unknown kind already gets through `assetClassColor`) so
- * "unclassified" never reads as just another sector.
- *
- * Teal, lilac and sky only, in two tones — never apricot or lemon, the type
- * bar's « Crypto » and « Liquidités » just above, so a colour means one thing
- * across the card. A teal sits between every lilac and sky:
- * that pair fails the dataviz validator when adjacent.
- */
-const BUCKET_PALETTE: readonly string[] = [
-  "var(--chart-1)",
-  "var(--chart-3)",
-  "var(--teal-800)",
-  "var(--chart-4)",
-  "var(--teal-300)",
-  "var(--lilac-700)",
-];
-const UNCLASSIFIED_COLOR = "var(--chart-6)";
-/** « Autres »: a neutral darker than « Non classé », so the two greys next to each other stay apart. */
-const OTHER_COLOR = "var(--ink-600)";
+/** The one hue of a sector or country row — its name is beside it, so colour carries no identity. */
+const BUCKET_COLOR = "var(--chart-1)";
+/** « Autres » and « Non classé »: the muted tone an unknown kind already gets through `assetClassColor`. */
+const NEUTRAL_COLOR = "var(--chart-6)";
 const OTHER_LABEL = "Autres";
 
-function bucketColor(bucketKey: string, index: number): string {
-  if (bucketKey === UNCLASSIFIED) return UNCLASSIFIED_COLOR;
-  if (bucketKey === OTHER) return OTHER_COLOR;
-  // FR-745: the type bar's « Liquidités » colour, so cash reads the same on every bar.
+function bucketColor(bucketKey: string): string {
+  if (bucketKey === UNCLASSIFIED || bucketKey === OTHER) return NEUTRAL_COLOR;
+  // FR-745: the type list's « Liquidités » colour, so cash reads the same on every list.
   if (bucketKey === CASH) return assetClassColor(CASH_CLASS);
-  return BUCKET_PALETTE[index % BUCKET_PALETTE.length]!;
+  return BUCKET_COLOR;
 }
 
 /**
@@ -203,33 +182,52 @@ export function bucketSegments(
   return buckets.map((bucket, index) => ({
     key: bucket.bucketKey,
     label: bucketLabel(dimension, bucket.bucketKey),
-    color: bucketColor(bucket.bucketKey, index),
+    color: bucketColor(bucket.bucketKey),
     percentText: bucket.percentageText,
     percent: percents[index] ?? 0,
   }));
 }
 
-interface DimensionBarProps {
+interface DimensionPanelProps {
   readonly dimension: Dimension;
+  readonly active: boolean;
   readonly segments: readonly ExposureSegment[];
-  /** What the bar is a breakdown of, when that is not the whole portfolio. */
+  /** What the list is a breakdown of, when that is not the whole portfolio. */
   readonly scope?: string;
-  /** Shown in place of the bar and its legend when there is nothing to break down. */
+  /** Shown in place of the list when there is nothing to break down. */
   readonly emptyNote?: string;
 }
 
-function DimensionBar({ dimension, segments, scope, emptyNote }: DimensionBarProps) {
+/**
+ * A row's bar width, 0–100 of the track: its share over the panel's largest,
+ * so the first row fills the track and the others compare against it. Geometry
+ * only — the figure beside the bar is the apportioned `percentText`.
+ */
+function barWidths(segments: readonly ExposureSegment[]): readonly number[] {
+  const largest = segments.reduce((max, segment) => Math.max(max, segment.percent), 0);
+  return segments.map((segment) =>
+    largest > 0 && segment.percent > 0 ? (segment.percent * 100) / largest : 0,
+  );
+}
+
+function DimensionPanel({ dimension, active, segments, scope, emptyNote }: DimensionPanelProps) {
   const title = DIMENSION_TITLES[dimension];
   const empty = emptyNote !== undefined && segments.length === 0;
   const legendId =
     dimension === "kind" ? "exposure-strip-subtotals" : `exposure-strip-buckets-${dimension}`;
+  const widths = barWidths(segments);
   return (
     <section
       className="ov-dim"
+      role="tabpanel"
+      hidden={!active}
       data-testid={`exposure-strip-${dimension}`}
+      data-dimension={dimension}
       aria-labelledby={`exposure-strip-${dimension}-title`}
     >
-      <h3 id={`exposure-strip-${dimension}-title`} className="micro-label">
+      {/* The tab already names the dimension: the title is drawn only where it
+          carries the scope, and stays in the tree as the panel's name. */}
+      <h3 id={`exposure-strip-${dimension}-title`} className="micro-label ov-dim-title">
         {title}
         {scope !== undefined && (
           <span data-testid={`exposure-strip-${dimension}-scope`}>{` · ${scope}`}</span>
@@ -240,51 +238,54 @@ function DimensionBar({ dimension, segments, scope, emptyNote }: DimensionBarPro
           {emptyNote}
         </p>
       ) : (
-        <>
-          <div className="ov-bar" role="img" aria-label={title} data-testid={`${legendId}-bar`}>
-            {/* A share of zero or below has no width to draw (C-14); its legend
-            entry below still states it. */}
-            {segments
-              .filter((segment) => segment.percent > 0)
-              .map((segment) => (
-                <span
-                  key={segment.key}
-                  className="ov-bar-seg"
-                  data-testid="exposure-strip-segment"
-                  data-kind={segment.key}
-                  style={{ width: `${String(segment.percent)}%`, background: segment.color }}
-                />
-              ))}
-          </div>
-          <dl className="ov-bar-legend" data-testid={legendId}>
-            {segments.map((segment) => (
-              <div key={segment.key}>
-                <dt className="ov-bar-item" data-testid={`exposure-strip-${dimension}-label`}>
+        <dl className="ov-rank" data-testid={legendId}>
+          {segments.map((segment, index) => (
+            <div key={segment.key} className="ov-rank-row">
+              <dt className="ov-rank-label" data-testid={`exposure-strip-${dimension}-label`}>
+                {segment.label}
+              </dt>
+              {/* A share of zero or below has no width to draw (C-14); the
+                  figure beside the empty track still states it. */}
+              <dd className="ov-rank-track" aria-hidden="true">
+                {segment.percent > 0 && (
                   <span
-                    className="ov-bar-dot"
-                    style={{ background: segment.color }}
-                    aria-hidden="true"
+                    className="ov-rank-fill"
+                    data-testid="exposure-strip-segment"
+                    data-kind={segment.key}
+                    style={{ width: `${String(widths[index] ?? 0)}%`, background: segment.color }}
                   />
-                  {segment.label}
-                </dt>
-                <dd
-                  className="ov-bar-pct k-num"
-                  data-testid={
-                    dimension === "kind"
-                      ? `exposure-strip-percentage-${segment.key}`
-                      : `exposure-strip-bucket-percentage-${dimension}-${segment.key}`
-                  }
-                >
-                  {segment.percentText}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </>
+                )}
+              </dd>
+              <dd
+                className="ov-rank-pct k-num"
+                data-testid={
+                  dimension === "kind"
+                    ? `exposure-strip-percentage-${segment.key}`
+                    : `exposure-strip-bucket-percentage-${dimension}-${segment.key}`
+                }
+              >
+                {segment.percentText}
+              </dd>
+            </div>
+          ))}
+        </dl>
       )}
     </section>
   );
 }
+
+/** Largest share first; equal shares keep the order they came in. */
+function ranked(segments: readonly ExposureSegment[]): readonly ExposureSegment[] {
+  return segments
+    .map((segment, index) => ({ segment, index }))
+    .sort((a, b) => b.segment.percent - a.segment.percent || a.index - b.index)
+    .map(({ segment }) => segment);
+}
+
+const TABS: readonly TabItem[] = (["kind", "country", "sector"] as const).map((dimension) => ({
+  key: dimension,
+  label: DIMENSION_TITLES[dimension],
+}));
 
 export function ExposureStrip({
   allocation,
@@ -292,6 +293,7 @@ export function ExposureStrip({
   countryBreakdown,
 }: ExposureStripProps) {
   const unavailable = allocation.kindSubtotals.length === 0;
+  const [dimension, setDimension] = useState<Dimension>("kind");
 
   return (
     <Card data-testid="exposure-strip" aria-labelledby="exposure-strip-heading">
@@ -312,15 +314,27 @@ export function ExposureStrip({
           </p>
         ) : (
           <div className="ov-dims">
-            <DimensionBar dimension="kind" segments={kindSegments(allocation)} />
-            <DimensionBar
+            <Tabs
+              items={TABS}
+              active={dimension}
+              label={HEADING}
+              onSelect={(key) => setDimension(key as Dimension)}
+            />
+            <DimensionPanel
+              dimension="kind"
+              active={dimension === "kind"}
+              segments={ranked(kindSegments(allocation))}
+            />
+            <DimensionPanel
               dimension="country"
+              active={dimension === "country"}
               segments={bucketSegments("country", displayBuckets(countryBreakdown))}
               scope={SECURITIES_SCOPE}
               emptyNote={NO_SECURITIES_NOTE}
             />
-            <DimensionBar
+            <DimensionPanel
               dimension="sector"
+              active={dimension === "sector"}
               segments={bucketSegments("sector", displayBuckets(sectorBreakdown))}
               scope={SECURITIES_SCOPE}
               emptyNote={NO_SECURITIES_NOTE}

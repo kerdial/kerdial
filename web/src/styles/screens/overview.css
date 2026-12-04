@@ -25,44 +25,19 @@
 /* ─────────────────────────────  the hero  ─────────────────────────────── */
 
 /* The card itself carries `--pad-card-lg` (28px) via `<Card padding="lg">`;
-   this is only the arrangement inside it. One column of figures by default;
-   with a chart handed in it is two columns from the tablet width up,
-   figures 2 parts to the chart's 3. */
+   this is only the arrangement inside it: the total, the chart across the
+   card, the indicator tiles, the caveat line. */
 .ov-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-5);
-  align-items: stretch;
-}
-@media (min-width: 768px) {
-  .ov-hero[data-has-chart="true"] {
-    grid-template-columns: minmax(260px, 2fr) minmax(0, 3fr);
-    gap: var(--space-8);
-  }
-}
-.ov-hero-figs {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-5);
   min-width: 0;
-  /* The total's size is read off this column's width. */
+  /* The total's size is read off the card's width. */
   container-type: inline-size;
-}
-/* The four secondary figures — plus-value, variation du jour, TWR, MWR —
-   two by two under the total, where the tile row used to repeat two of them. */
-.ov-hero-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-4) var(--space-5);
 }
 .ov-hero-fig {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-}
-.ov-hero-fig > .micro-label {
-  display: inline-flex;
-  align-items: center;
   gap: var(--space-1);
 }
 .ov-hero-value {
@@ -74,29 +49,126 @@
   letter-spacing: var(--track-display);
   color: var(--text-strong);
 }
-/* An amount and its delta chip, on one baseline. */
-.ov-hero-fig-value {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-  font: var(--text-title-s);
-  color: var(--text-strong);
+.ov-hero-chart {
+  min-width: 0;
 }
-/* The freshness line closes the figures column, pinned to its foot so the
-   two columns end together. */
+/* The freshness and the caveats, once for the whole card. */
 .ov-hero-foot {
-  margin: auto 0 0;
+  margin: 0;
   padding-top: var(--space-4);
   border-top: 1px solid var(--border-subtle);
   font: var(--text-body-s);
   color: var(--text-muted);
 }
-.ov-hero-chart {
-  min-width: 0;
+
+/* The indicator tiles: as many columns as fit, never narrower than a figure. */
+.ov-kpi {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+  gap: var(--space-3);
+}
+.ov-kpi-tile {
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--bg-app);
+}
+/* A signed tile is tinted by its sign; zero stays on the neutral ground. */
+.ov-kpi-tile[data-tone="gain"] {
+  background: var(--gain-100);
+}
+.ov-kpi-tile[data-tone="loss"] {
+  background: var(--loss-100);
+}
+.ov-kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 28px;
+}
+.ov-kpi-head > .micro-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.ov-kpi-icon {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: var(--radius-pill);
+  background: var(--surface-card);
+  color: var(--text-muted);
+}
+.ov-kpi-tile[data-tone="gain"] .ov-kpi-icon,
+.ov-kpi-tile[data-tone="gain"] .ov-kpi-big {
+  color: var(--text-gain);
+}
+.ov-kpi-tile[data-tone="loss"] .ov-kpi-icon,
+.ov-kpi-tile[data-tone="loss"] .ov-kpi-big {
+  color: var(--text-loss);
+}
+.ov-kpi-big {
+  font: var(--text-title-l);
+  color: var(--text-strong);
+}
+/* The sign's colour reaches the figure itself: `<Figure>` sets its own ink,
+   and only its fresh one is overridden — a stale figure keeps its colour. */
+.ov-kpi-tile[data-tone] .ov-kpi-big .k-figure-value,
+.ov-kpi-value .ov-tile-gain .k-figure-value,
+.ov-kpi-value .ov-tile-loss .k-figure-value {
+  color: inherit;
+}
+/* An amount and its delta chip, on one baseline. */
+.ov-kpi-value {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  font: var(--text-title-s);
+  color: var(--text-strong);
+}
+.ov-kpi-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  margin-top: auto;
+  font: var(--text-body-s);
+  color: var(--text-muted);
+}
+.ov-kpi-mwr {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+}
+.ov-kpi-mwr > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.ov-kpi-spark {
+  margin-top: auto;
+}
+.ov-kpi-spark > svg {
+  display: block;
+  width: 100%;
+}
+.ov-kpi-spark + .ov-kpi-sub {
+  margin-top: 0;
+}
+.ov-kpi-cash {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-block: auto;
 }
 
 /* ─────────────────────  the hero's value chart  ────────────────── */
@@ -346,90 +418,81 @@
   padding: 0;
 }
 
-/* ─────────────────────  exposure bars (was rings)  ──────────────── */
+/* ─────────────────────  exposure: tabs over a ranked list  ──────────────── */
 
-/* Three stacked bars — Type · Pays · Secteur — shown at once, no control to
-   switch between them. Each segment's colour is an inline token chosen in
-   `ExposureStrip.tsx` (the class map for a kind, the ordered `--chart-*`
-   palette for a bucket), so only geometry lives here. */
+/* Type · Pays · Secteur as a tab strip over one ranked list: a name, a thin
+   bar and the share per row. A bar's colour is an inline token chosen in
+   `ExposureStrip.tsx`, so only geometry lives here. */
 .ov-dims {
   display: flex;
   flex-direction: column;
+  gap: var(--space-4);
   flex: 1;
-  justify-content: space-between;
 }
 .ov-dim {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding-block: var(--space-4);
-  border-top: 1px solid var(--border-subtle);
+  gap: var(--space-3);
 }
-.ov-dim:first-child {
-  border-top: 0;
-  padding-top: 0;
+.ov-dim[hidden] {
+  display: none;
 }
-.ov-dim:last-child {
-  padding-bottom: 0;
+/* The tab names the dimension; the title is drawn only where it adds the scope. */
+.ov-dim[data-dimension="kind"] > .ov-dim-title {
+  display: none;
 }
-.ov-bar {
+.ov-rank {
   display: flex;
-  height: 12px;
-  border-radius: var(--radius-pill);
-  overflow: hidden;
-  /* A 2px surface gap between segments, and the track shows through where the
-     shares do not reach 100 % (an unreconciled total must look incomplete). */
-  gap: var(--space-half);
-  background: var(--surface-sunken);
-}
-.ov-bar-seg {
-  display: block;
-  height: 100%;
-}
-.ov-bar-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
+  flex-direction: column;
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
-  list-style: none;
   font: var(--text-body-s);
   color: var(--text-body);
 }
-.ov-bar-legend > div,
-.ov-bar-item {
-  display: inline-flex;
+.ov-rank-row {
+  display: grid;
+  /* Fixed share column: each row is its own grid, and the bars must share one baseline. */
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr) 4.5em;
   align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
+  gap: var(--space-3);
 }
-.ov-bar-legend dt,
-.ov-bar-legend dd {
+.ov-rank-row > dt,
+.ov-rank-row > dd {
   margin: 0;
   min-width: 0;
 }
-.ov-bar-dot {
-  width: 8px;
+.ov-rank-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-rank-track {
+  display: flex;
   height: 8px;
-  flex: none;
+}
+.ov-rank-fill {
+  display: block;
+  height: 100%;
+  min-width: 2px;
   border-radius: var(--radius-pill);
 }
-.ov-bar-pct {
-  color: var(--text-muted);
+.ov-rank-pct {
+  text-align: right;
+  color: var(--text-strong);
+  font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
 }
 
 /* ───────────────  the positions ring with its legend  ──────────── */
 
-/* The ring (240px, icons outside) beside a visible legend: the top
-   rows and one « n autres positions » row. They sit side by side where the
-   card is wide enough for both — a stacked card from the tablet width up, and
-   the 3fr card once the row is 1200px or more; between 1024px and 1199px the
-   3fr card is too narrow (a 292px graphic would leave the names one letter),
-   so the legend goes under the ring there, as it does on a phone. Both are
-   vertically centred in a card that stretches to the exposure card's height.
-   Every arc colour is an inline token chosen by rank in `PositionsPieCard.tsx`,
-   so only geometry lives here. */
+/* The thin ring (200px) beside its legend — one line per named arc — over
+   one footer line. Ring and
+   legend sit side by side where the card is wide enough for both: a stacked
+   card from the tablet width up, and the 3fr card once the row is 1200px or
+   more; otherwise the legend goes under the ring, as on a phone. Every arc
+   colour is an inline class token chosen in `PositionsPieCard.tsx`, so only
+   geometry lives here. */
 .ov-pie {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -437,13 +500,6 @@
   align-items: center;
   justify-items: center;
   flex: 1;
-}
-@media (min-width: 768px) and (max-width: 1023px), (min-width: 1200px) {
-  .ov-pie {
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: var(--space-6);
-    justify-items: stretch;
-  }
 }
 .ov-pie-legend {
   display: flex;
@@ -454,12 +510,19 @@
   min-width: 0;
   width: 100%;
 }
+@media (min-width: 768px) and (max-width: 1023px), (min-width: 1200px) {
+  .ov-pie {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-6);
+    justify-items: stretch;
+  }
+}
 .ov-pie-row {
   display: grid;
-  grid-template-columns: 10px 20px minmax(0, 1fr) auto;
+  grid-template-columns: 8px 20px minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2);
-  min-height: 40px;
+  min-height: 32px;
   padding-inline: var(--space-2);
   border-radius: var(--radius-xs);
   font: var(--text-body-s);
@@ -467,7 +530,7 @@
 }
 @media (min-width: 768px) {
   .ov-pie-row {
-    grid-template-columns: 10px 20px minmax(0, 1fr) auto 7em;
+    grid-template-columns: 8px 20px minmax(0, 1fr) auto 7em;
   }
 }
 /* The logo cell — the 20px slice box, or empty so the columns hold. */
@@ -486,26 +549,10 @@
   cursor: pointer;
 }
 .ov-pie-dot {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   flex: none;
   border-radius: var(--radius-pill);
-}
-/* The identity cell: name over code, both ellipsising. */
-.ov-pie-identity {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.25;
-}
-.ov-pie-code {
-  font: var(--text-micro);
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .ov-pie-name {
   min-width: 0;
@@ -520,19 +567,47 @@
   text-align: right;
 }
 .ov-pie-value {
-  display: none;
   color: var(--text-muted);
   text-align: right;
 }
-/* The value column shows from the tablet width up — the legend is either
-   full-width under the ring or beside it in a card wide enough for it. */
+/* A row's value shows from the tablet width up; the footer's cash value always. */
+.ov-pie-row > .ov-pie-value {
+  display: none;
+}
 @media (min-width: 768px) {
-  .ov-pie-value {
+  .ov-pie-row > .ov-pie-value {
     display: block;
   }
 }
-/* The folded row — a share of the total, not a position. */
-.ov-pie-row-more .ov-pie-name,
-.ov-pie-row-more .ov-pie-code {
+/* The footer line: the class key and the fold on the left, cash on the right. */
+.ov-pie-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-5);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+  font: var(--text-body-s);
   color: var(--text-muted);
+}
+.ov-pie-classes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ov-pie-classes > li,
+.ov-pie-cash {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+.ov-pie-cash-label {
+  color: var(--text-strong);
+  font-weight: var(--weight-semibold);
 }

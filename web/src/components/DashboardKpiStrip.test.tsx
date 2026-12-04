@@ -206,12 +206,12 @@ describe("<DashboardKpiStrip>", () => {
     }
   });
 
-  it("takes the delta chip's sign from the decimal amount, so a flat position is not green", () => {
+  it("takes the tile's tone from the decimal amount, so a flat position is not green", () => {
     // Green is reserved for money coming in, and zero is not money
     // coming in. `deltaSign` now handles a formatted "0.00%" too (the kit fix
     // this screen's review produced, covered by `domain-visuals.test.tsx`);
     // this asserts the screen's own end of the contract — that a flat position
-    // reaches the chip as "flat" — independently of which input form it uses.
+    // reaches the tile as "flat" — independently of which input form it uses.
     renderStrip(
       <DashboardKpiStrip
         overview={overview({ unrealizedGainLoss: valued("0") })}
@@ -220,9 +220,8 @@ describe("<DashboardKpiStrip>", () => {
         periodPhrase="sur 1 an"
       />,
     );
-    const pct = screen.getByTestId("overview-unrealized-percentage");
-    expect(pct).toHaveTextContent("0.00%");
-    expect(pct.querySelector("[data-sign]")).toHaveAttribute("data-sign", "flat");
+    expect(screen.getByTestId("overview-unrealized-percentage")).toHaveTextContent("0.00%");
+    expect(screen.getByTestId("overview-unrealized")).toHaveAttribute("data-tone", "flat");
   });
 
   it("paints a negative unrealized P&L as a loss, never as apricot or a gain", () => {
@@ -234,12 +233,10 @@ describe("<DashboardKpiStrip>", () => {
         periodPhrase="sur 1 an"
       />,
     );
-    expect(
-      screen.getByTestId("overview-unrealized-percentage").querySelector("[data-sign]"),
-    ).toHaveAttribute("data-sign", "loss");
+    expect(screen.getByTestId("overview-unrealized")).toHaveAttribute("data-tone", "loss");
   });
 
-  it("renders the caller's chart in the hero's right column, and no Sharpe tile", () => {
+  it("renders the caller's chart across the hero, and no Sharpe tile", () => {
     // The route owns the series read and hands the hero either the
     // chart or that read's own state; the strip never fetches.
     renderStrip(
@@ -401,7 +398,7 @@ describe("DashboardKpiStrip — the tiles say what their figures mean (overview 
     expect(screen.queryByTestId("overview-day-change-percentage")).not.toBeInTheDocument();
   });
 
-  it("tints TWR and MWR by their sign and states the window under each", () => {
+  it("tints the return tile by TWR's sign and states the window both returns span, once", () => {
     renderStrip(
       <DashboardKpiStrip
         overview={overview({
@@ -421,9 +418,10 @@ describe("DashboardKpiStrip — the tiles say what their figures mean (overview 
         periodPhrase="sur 3 mois"
       />,
     );
-    expect(screen.getByTestId("overview-twr")).toHaveClass("ov-tile-loss");
-    expect(screen.getByTestId("overview-mwr")).toHaveClass("ov-tile-gain");
-    expect(screen.getAllByText("sur 3 mois")).toHaveLength(2);
+    const tile = screen.getByTestId("overview-returns");
+    expect(tile).toHaveAttribute("data-tone", "loss");
+    expect(tile).toContainElement(screen.getByTestId("overview-mwr"));
+    expect(screen.getAllByText("sur 3 mois")).toHaveLength(1);
   });
 
   it("leaves a flat return in ink — zero is never green", () => {
@@ -446,15 +444,65 @@ describe("DashboardKpiStrip — the tiles say what their figures mean (overview 
         periodPhrase="sur 1 an"
       />,
     );
-    expect(screen.getByTestId("overview-twr")).toHaveClass("ov-tile-flat");
-    expect(screen.getByTestId("overview-mwr")).toHaveClass("ov-tile-flat");
+    expect(screen.getByTestId("overview-returns")).toHaveAttribute("data-tone", "flat");
   });
 
-  it("puts every figure in the hero — day change, TWR and MWR — and renders no tile row (owner, 2026-09-24)", () => {
-    const { container } = renderStrip(
+  it("puts every figure in the hero's tile row, and a gain tile only when the series is handed in", () => {
+    const point = (date: string, amount: string, value: number) => ({ date, amount, value });
+    const props = {
+      overview: overview({
+        dayChange: { amount: "5", currency: "EUR", provenance: { derivedFrom: ["AUTOMATED"] } },
+      }),
+      holdings: undefined,
+      dataUpdatedAt: undefined,
+      periodPhrase: "sur 1 an",
+    } as const;
+    const { unmount } = renderStrip(<DashboardKpiStrip {...props} />);
+    const tiles = screen.getByTestId("overview-kpis");
+    expect(tiles).toContainElement(screen.getByTestId("overview-day-change"));
+    expect(tiles).toContainElement(screen.getByTestId("overview-unrealized"));
+    expect(tiles).toContainElement(screen.getByTestId("overview-returns"));
+    expect(screen.queryByTestId("overview-gain")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("overview-day-spark")).not.toBeInTheDocument();
+
+    // Value 1 000 on 800 of net contributions: a gain of 200, 25 % of the capital.
+    unmount();
+    renderStrip(
+      <DashboardKpiStrip
+        {...props}
+        series={{
+          value: [point("2026-08-17", "950", 950), point("2026-08-18", "1000", 1000)],
+          contributions: [point("2026-08-17", "800", 800), point("2026-08-18", "800", 800)],
+        }}
+      />,
+    );
+    expect(screen.getByTestId("overview-gain")).toHaveAttribute("data-tone", "gain");
+    expect(screen.getByTestId("overview-gain-amount")).toHaveTextContent("200.00 EUR");
+    expect(screen.getByTestId("overview-gain-percentage")).toHaveTextContent("25.00%");
+    expect(screen.getByTestId("overview-day-spark")).toBeInTheDocument();
+  });
+
+  it("carries no badge on any figure and states the total's caveats once, in the foot", () => {
+    renderStrip(
       <DashboardKpiStrip
         overview={overview({
-          dayChange: { amount: "5", currency: "EUR", provenance: { derivedFrom: ["AUTOMATED"] } },
+          totalValue: {
+            amount: "1000",
+            currency: "EUR",
+            provenance: {
+              derivedFrom: ["MANUAL_PRICE", "DELAYED_QUOTE"],
+              summary: {
+                sources: [],
+                staleInputCount: 1,
+                manualInputCount: 2,
+                pinnedFxPresent: true,
+                carriedFxPresent: false,
+                leafCount: 5,
+                complete: true,
+                derivedFrom: ["MANUAL_PRICE", "DELAYED_QUOTE"],
+              },
+            },
+          },
         })}
         holdings={undefined}
         dataUpdatedAt={undefined}
@@ -462,15 +510,12 @@ describe("DashboardKpiStrip — the tiles say what their figures mean (overview 
       />,
     );
     const hero = screen.getByTestId("overview-hero");
-    expect(hero).toContainElement(screen.getByTestId("overview-day-change"));
-    expect(hero).toContainElement(screen.getByTestId("overview-returns"));
-    expect(hero).toContainElement(screen.getByTestId("overview-returns-mwr"));
-    expect(container.querySelector(".ov-tiles")).toBeNull();
-    expect(container.querySelector(".k-stat")).toBeNull();
-    // No invested-capital tile: that figure is the chart's detail line.
-    expect(screen.queryByTestId("overview-invested")).not.toBeInTheDocument();
-    expect(screen.getByTestId("dashboard-kpi-strip").textContent ?? "").not.toMatch(
-      /capital investi/i,
-    );
+    expect(hero.querySelector(".k-figure-badge")).toBeNull();
+    expect(screen.getAllByTestId("overview-caveat").map((node) => node.textContent)).toEqual([
+      " · cours différés",
+      " · 2 valeurs saisies à la main",
+      " · 1 donnée périmée",
+      " · taux de change épinglé",
+    ]);
   });
 });

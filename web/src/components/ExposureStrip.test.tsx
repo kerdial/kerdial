@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { SECTOR_CODES } from "@kerdial/core-reference-data";
 import { describe, expect, it } from "vitest";
 import { computeAllocation } from "../lib/allocation.js";
@@ -16,9 +16,10 @@ import type { HoldingResponse, HoldingsResponse } from "../lib/api-client.js";
 import { ExposureStrip } from "./ExposureStrip.js";
 
 /**
- * `ExposureStrip` — three stacked bars, Type · Pays · Secteur, shown at
- * once. What is pinned: no control to switch dimensions, every segment's width
- * is the apportioned share and its text is `percentageText` verbatim, « Non
+ * `ExposureStrip` — Type · Pays · Secteur tabs over one ranked list. What is
+ * pinned: one panel shown at a time (the other two rendered, `hidden`), every
+ * bar's width is its share over the panel's largest and its text is
+ * `percentageText` verbatim, « Non
  * classé » is the grey token on both classified dimensions, « Liquidités » is
  * its own bucket in the cash token there, the country basis is stated under
  * its bar only, hand-entered weights carry their note, and the two
@@ -102,25 +103,38 @@ const TWO = response(
   "1000.00",
 );
 
-describe("<ExposureStrip> — three bars at once", () => {
-  it("draws Type, Pays and Secteur together, with no dimension control", () => {
+/** A bar's width as a number of percent of its track. */
+function widthOf(segment: HTMLElement): number {
+  return Number.parseFloat(segment.style.width);
+}
+
+describe("<ExposureStrip> — one ranked list behind three tabs", () => {
+  it("shows Type first and switches to Pays or Secteur from the tab strip, one panel at a time", () => {
     renderStrip(TWO);
-    expect(screen.getByTestId("exposure-strip-kind")).toBeInTheDocument();
-    expect(screen.getByTestId("exposure-strip-country")).toBeInTheDocument();
-    expect(screen.getByTestId("exposure-strip-sector")).toBeInTheDocument();
-    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
-    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
-    // Three bars, each one accessible image named after its dimension.
-    expect(screen.getAllByRole("img")).toHaveLength(3);
-    expect(screen.getByRole("img", { name: "Pays" })).toBeInTheDocument();
+    const shown = () =>
+      (["kind", "country", "sector"] as const).filter(
+        (dimension) => !screen.getByTestId(`exposure-strip-${dimension}`).hidden,
+      );
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Type",
+      "Pays",
+      "Secteur",
+    ]);
+    expect(shown()).toEqual(["kind"]);
+    fireEvent.click(screen.getByRole("tab", { name: "Pays" }));
+    expect(shown()).toEqual(["country"]);
+    expect(screen.getByRole("tab", { name: "Pays" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("tab", { name: "Secteur" }));
+    expect(shown()).toEqual(["sector"]);
   });
 
-  it("gives each segment the apportioned share as its width and `percentageText` as its text — 60 % share, 40 % ETF", () => {
+  it("fills the track with the largest share, sizes the others against it, and prints `percentageText` — 60 % share, 40 % ETF", () => {
     renderStrip(TWO);
     const segments = screen
       .getAllByTestId("exposure-strip-segment")
       .filter((s) => s.closest("[data-testid='exposure-strip-kind']") !== null);
-    expect(segments.map((s) => s.style.width)).toEqual(["60%", "40%"]);
+    expect(widthOf(segments[0]!)).toBe(100);
+    expect(widthOf(segments[1]!)).toBeCloseTo((40 * 100) / 60, 6);
     expect(screen.getByTestId("exposure-strip-percentage-SHARE")).toHaveTextContent("60.00%");
     expect(screen.getByTestId("exposure-strip-percentage-ETF")).toHaveTextContent("40.00%");
   });
@@ -191,7 +205,8 @@ describe("<ExposureStrip> — the « Liquidités » type-bar segment", () => {
     renderStrip(withCash(response([holding()], "1000.00"), "400.00"));
     const segments = kindBar();
     expect(segments.map((s) => s.getAttribute("data-kind"))).toEqual(["SHARE", "CASH"]);
-    expect(segments.map((s) => s.style.width)).toEqual(["60%", "40%"]);
+    expect(widthOf(segments[0]!)).toBe(100);
+    expect(widthOf(segments[1]!)).toBeCloseTo((40 * 100) / 60, 6);
     expect(segments[1]!.style.background).toBe("var(--class-cash)");
     expect(screen.getByTestId("exposure-strip-subtotals")).toHaveTextContent("Liquidités");
     expect(screen.getByTestId("exposure-strip-percentage-CASH")).toHaveTextContent("40.00%");
@@ -303,7 +318,8 @@ describe("<ExposureStrip> — Pays and Secteur break down shares, ETFs and funds
       expect(
         screen.queryByTestId(`exposure-strip-bucket-percentage-${dimension}-${CASH}`),
       ).not.toBeInTheDocument();
-      expect(barSegments(dimension).map((s) => s.style.width)).toEqual(["62.5%", "37.5%"]);
+      // 62.5 fills the track; 37.5 is 60 % of it.
+      expect(barSegments(dimension).map((s) => s.style.width)).toEqual(["100%", "60%"]);
     }
     expect(screen.getByTestId("exposure-strip-bucket-percentage-country-FR")).toHaveTextContent(
       "62.50%",
@@ -351,8 +367,7 @@ describe("<ExposureStrip> — Pays and Secteur break down shares, ETFs and funds
       );
       expect(screen.queryByTestId(`exposure-strip-buckets-${dimension}`)).not.toBeInTheDocument();
     }
-    // The type bar is unaffected.
-    expect(screen.getAllByRole("img")).toHaveLength(1);
+    // The type list is unaffected.
     expect(screen.getByTestId("exposure-strip-percentage-CRYPTO")).toHaveTextContent("60.00%");
   });
 });

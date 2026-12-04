@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Decimal } from "@kerdial/core-decimal";
-import type { CashBlockResponse, HoldingResponse, HoldingsResponse } from "../lib/api-client.js";
+import type { HoldingResponse, HoldingsResponse } from "../lib/api-client.js";
 import {
   formatUnitsAsPercentage,
   type AllocationResult,
   type AllocationRowResult,
 } from "../lib/allocation.js";
-import { assetClassColor, CASH_CLASS } from "../lib/asset-class.js";
-import { CASH_ROW_ID, cashBlockOf, cashFigure, drawnPercents } from "../lib/cash-position.js";
+import { assetClassColor, assetClassLabel, assetClassRank } from "../lib/asset-class.js";
+import { CASH_ROW_ID, cashBlockOf, cashFigure } from "../lib/cash-position.js";
 import { CASH_COPY } from "../lib/copy/cash.js";
 import { fill } from "../lib/copy/fill.js";
 import { OVERVIEW_COPY } from "../lib/copy/overview.js";
@@ -24,6 +24,19 @@ import { Card, DonutAllocation, Icon, type DonutSegment } from "./ui/index.js";
  * (top 5 + concentration) and « À surveiller » panels on the owner's
  * instruction: one bigger picture of *what the money is in*, rather than two
  * small lists.
+ *
+ * ## The light ring (the owner's review of 2026-12-04)
+ *
+ * The ring was 52px thick, cycled twelve hues by rank, carried a code on each
+ * arc and gave « Liquidités » its own slice — on a portfolio a third in cash,
+ * one yellow arc was a third of the picture. It read as heavy. It is now a
+ * thin ring of the **positions only**, each arc in its **asset class's**
+ * colour (a share is teal, an ETF blue: two or three hues, not twelve) with a
+ * hairline gap between arcs. The centre states the invested share when there
+ * is cash; the legend is one line per named arc (no code line), and never
+ * names fewer positions than the ring draws; the folded « n autres
+ * positions » share and « Liquidités » are one footer line under both. Sections below that describe the on-arc codes, the rank palette or
+ * the cash slice record how the card got here.
  *
  * ## Every share is the apportioned one, never re-derived (AC127, UR-39)
  *
@@ -135,32 +148,11 @@ const UNITS_PER_PERCENT = 100;
 const MIN_SHARE_UNITS = new Decimal(POSITIONS_PIE_MIN_SHARE_PERCENT * UNITS_PER_PERCENT);
 const ZERO = new Decimal(0);
 
-/**
- * Twelve distinct tokens, cycled by rank (see {@link sliceColor}): the five
- * `--chart-*` hues the exposure card uses for its buckets,
- * then a lighter or deeper step of each from the same ramps, then a third
- * step of the two deepest ramps (`kerdial.css`). `--chart-6` (grey) is
- * reserved for « Autres », as it is for « Non classé » on the exposure card.
- */
-const PIE_PALETTE: readonly string[] = [
-  "var(--chart-1)",
-  "var(--chart-2)",
-  "var(--chart-4)",
-  "var(--chart-5)",
-  "var(--chart-3)",
-  "var(--teal-300)",
-  "var(--apricot-600)",
-  "var(--sky-300)",
-  "var(--lemon-300)",
-  "var(--lilac-300)",
-  "var(--teal-700)",
-  "var(--apricot-200)",
-];
 const OTHERS_COLOR = "var(--chart-6)";
 const OTHERS_KEY = "__AUTRES__";
 
-/** The ring's size and thickness — 240/52 at every width (see the header). */
-const RING = { size: 240, thickness: 52 } as const;
+/** The ring's size and thickness at every width, and the gap between two arcs along it. */
+const RING = { size: 200, thickness: 18, gap: 2 } as const;
 
 export interface PositionsPieCardProps {
   /** The combined holdings read — `undefined` while in flight. */
@@ -197,6 +189,8 @@ export interface PositionsPieSlice {
   readonly units: Decimal;
   /** Positions in the slice: 1, or the tail's row count. */
   readonly count: number;
+  /** The position's asset class — its arc's colour and its entry in the footer's class legend; `undefined` for the tail. */
+  readonly classKind: string | undefined;
 }
 
 /** A visible legend row: a slice, or the fold of every slice past {@link POSITIONS_PIE_LEGEND_ROWS}. */
@@ -234,12 +228,15 @@ export function legendRows(slices: readonly PositionsPieSlice[]): readonly Posit
     kinds: [slice.key],
     folded: false,
   });
-  // « Liquidités » is never folded: it is set aside and always closes the legend.
-  const cash = slices.filter((slice) => slice.key === CASH_ROW_ID).map(asRow);
-  const positions = slices.filter((slice) => slice.key !== CASH_ROW_ID);
+  // « Autres positions » is never a row of its own: it joins the fold, so the
+  // rows are positions only and the fold is the one line for everything else.
+  const positions = slices.filter((slice) => slice.key !== OTHERS_KEY);
   const shown = positions.slice(0, POSITIONS_PIE_LEGEND_ROWS).map(asRow);
-  const rest = positions.slice(POSITIONS_PIE_LEGEND_ROWS);
-  if (rest.length === 0) return [...shown, ...cash];
+  const rest = [
+    ...positions.slice(POSITIONS_PIE_LEGEND_ROWS),
+    ...slices.filter((slice) => slice.key === OTHERS_KEY),
+  ];
+  if (rest.length === 0) return shown;
   const units = rest.reduce((sum, slice) => sum.plus(slice.units), ZERO);
   const count = rest.reduce((sum, slice) => sum + slice.count, 0);
   return [
@@ -258,24 +255,7 @@ export function legendRows(slices: readonly PositionsPieSlice[]): readonly Posit
       kinds: rest.map((slice) => slice.key),
       folded: true,
     },
-    ...cash,
   ];
-}
-
-/**
- * The colour of the named arc at `index` out of `namedCount`, with `hasTail`
- * saying whether « Autres » (grey) closes the ring. Tokens cycle by rank;
- * without a tail the last arc sits against the first, so when it would wrap
- * onto the first arc's token it takes the next one — its other neighbour,
- * the arc before it, is never that token either (the palette has more than
- * two entries), so adjacent arcs always differ.
- */
-function sliceColor(index: number, namedCount: number, hasTail: boolean): string {
-  const n = PIE_PALETTE.length;
-  let slot = index % n;
-  const isLast = index === namedCount - 1;
-  if (!hasTail && isLast && index > 0 && slot === 0) slot = 1;
-  return PIE_PALETTE[slot] ?? OTHERS_COLOR;
 }
 
 /**
@@ -287,20 +267,19 @@ function sliceColor(index: number, namedCount: number, hasTail: boolean): string
  * currency) has no share to draw and is left out, as the exposure card leaves
  * it out of its kind subtotals.
  *
- * The cash row (`CASH_ROW_ID`) is not ranked: it becomes the last slice,
- * « Liquidités » in `--class-cash`, when its share is above zero, and no
- * slice otherwise — see this file's header for the negative case.
+ * The cash row (`CASH_ROW_ID`) is not a slice: the ring is the positions'
+ * own, so each arc is the position's units over the positions' sum and the
+ * ring always closes — with cash, without, or with negative cash. The
+ * figures printed stay the apportioned shares of the whole.
  */
 export function pieSlices(
   allocation: AllocationResult,
   holdings: readonly HoldingResponse[],
-  cash?: CashBlockResponse,
 ): readonly PositionsPieSlice[] {
   const byId = new Map(holdings.map((holding) => [holding.instrumentId, holding]));
   const withUnits = allocation.rows.filter(
     (row): row is AllocationRowResult & { readonly units: Decimal } => row.units !== undefined,
   );
-  const cashRow = withUnits.find((row) => row.instrumentId === CASH_ROW_ID);
   const ranked = withUnits
     .filter((row) => row.instrumentId !== CASH_ROW_ID)
     .sort((a, b) => {
@@ -313,23 +292,26 @@ export function pieSlices(
   // fewer clear the bar. Both are ranks over the same sorted list, so the
   // named set is always a prefix of it and the tail is always the remainder.
   const clearing = ranked.filter((row) => row.units.gte(MIN_SHARE_UNITS)).length;
-  const namedCount = Math.min(ranked.length, Math.max(clearing, POSITIONS_PIE_MIN_NAMED));
+  // Never more arcs than the legend has rows: an arc the legend does not name
+  // would be a colour with no key, so the ring and the legend fold the same tail.
+  const namedCount = Math.min(
+    ranked.length,
+    POSITIONS_PIE_LEGEND_ROWS,
+    Math.max(clearing, POSITIONS_PIE_MIN_NAMED),
+  );
   const tail = ranked.slice(namedCount);
   const tailUnits = tail.reduce((sum, row) => sum.plus(row.units), ZERO);
-  const cashDrawn = cashRow !== undefined && cashRow.units.gt(ZERO);
-  // The seam rule's "something else closes the ring": « Autres » or « Liquidités ».
-  const hasTail = tail.length > 0 || cashDrawn;
 
-  // C-14: one geometry pass over every slice in drawing order, the cash row
-  // included even when negative — that is what tells `drawnPercents` to
-  // renormalise. A position's own zero share draws a zero-length arc, as before.
-  const sliceUnits = [
+  // One geometry pass in drawing order. `units` are whole counts, so
+  // `Number.parseInt` on their string is total and exact; `× 100 ÷ Σ` keeps
+  // one rounding, on the last step. A zero share draws a zero-length arc.
+  const drawn = [
     ...ranked.slice(0, namedCount).map((row) => row.units),
     ...(tail.length > 0 ? [tailUnits] : []),
-    ...(cashRow !== undefined ? [cashRow.units] : []),
-  ];
-  const percents = drawnPercents(sliceUnits);
-  const percentAt = (index: number): number => percents[index] ?? 0;
+  ].map((units) => (units.gt(ZERO) ? Number.parseInt(units.toString(), 10) : 0));
+  const drawnSum = drawn.reduce((sum, units) => sum + units, 0);
+  const percentAt = (index: number): number =>
+    drawnSum === 0 ? 0 : ((drawn[index] ?? 0) * 100) / drawnSum;
 
   const named: PositionsPieSlice[] = ranked.slice(0, namedCount).map((row, index) => {
     const holding = byId.get(row.instrumentId);
@@ -337,13 +319,14 @@ export function pieSlices(
       key: row.instrumentId,
       label: holding?.displayName ?? row.instrumentId,
       code: holding === undefined ? undefined : sliceCode(holding),
-      color: sliceColor(index, namedCount, hasTail),
+      color: assetClassColor(row.kind),
       percent: percentAt(index),
       percentText: row.percentageText ?? formatUnitsAsPercentage(row.units),
       holding,
       value: holding?.currentValue,
       units: row.units,
       count: 1,
+      classKind: row.kind,
     };
   });
 
@@ -360,30 +343,38 @@ export function pieSlices(
       value: undefined,
       units: tailUnits,
       count: tail.length,
-    });
-  }
-  if (cashRow !== undefined && cashDrawn) {
-    slices.push({
-      key: CASH_ROW_ID,
-      label: CASH_COPY.label,
-      code: undefined,
-      color: assetClassColor(CASH_CLASS),
-      percent: percentAt(sliceUnits.length - 1),
-      percentText: cashRow.percentageText ?? formatUnitsAsPercentage(cashRow.units),
-      holding: undefined,
-      value: cash === undefined ? undefined : cashFigure(cash),
-      units: cashRow.units,
-      count: 0,
+      classKind: undefined,
     });
   }
   return slices;
 }
 
+/** The share of the total held in positions — the exact sum of the slices' apportioned `units`. */
+export function investedPercentText(slices: readonly PositionsPieSlice[]): string {
+  return formatUnitsAsPercentage(slices.reduce((sum, slice) => sum.plus(slice.units), ZERO));
+}
+
+/** The asset classes of the named arcs, in the app's class order — the footer's colour key. */
+export function sliceClasses(slices: readonly PositionsPieSlice[]): readonly string[] {
+  const kinds = new Set<string>();
+  for (const slice of slices) if (slice.classKind !== undefined) kinds.add(slice.classKind);
+  return [...kinds].sort((a, b) => assetClassRank(a) - assetClassRank(b));
+}
+
 export function PositionsPieCard({ holdings, allocation }: PositionsPieCardProps) {
   const navigate = useNavigate();
   const rows = holdings?.holdings ?? [];
-  const slices = pieSlices(allocation, rows, cashBlockOf(holdings));
+  const slices = pieSlices(allocation, rows);
   const legend = legendRows(slices);
+  const shown = legend.filter((row) => !row.folded);
+  const more = legend.find((row) => row.folded);
+  const classes = sliceClasses(slices);
+  // « Liquidités »: off the ring, stated in the footer with its signed share.
+  const cashRow = allocation.rows.find((row) => row.instrumentId === CASH_ROW_ID);
+  const cashBlock = cashBlockOf(holdings);
+  const cashValue: ValuedAmount | undefined =
+    cashBlock === undefined ? undefined : cashFigure(cashBlock);
+  const cashPositive = cashRow?.units?.gt(ZERO) === true;
   // One active slice for the ring and the legend together.
   const [activeKind, setActiveKind] = useState<string | undefined>(undefined);
   const segments: readonly DonutSegment[] = slices.map((slice) => {
@@ -396,9 +387,9 @@ export function PositionsPieCard({ holdings, allocation }: PositionsPieCardProps
       label: slice.label,
       percentText: slice.percentText,
       code: slice.code,
-      // No `icon`: the marker outside the arc repeated the
-      // logo the legend row now carries, and the pair read as heavy. The ring
-      // therefore has no marker outset — 240px of graphic, not 292.
+      // No `icon`: the marker outside the arc repeated the logo the legend
+      // row carries. `code` stays for the centre's detail; an 18px band is
+      // too thin for `ui/DonutAllocation` to draw it on the arc.
       valueText:
         value !== undefined ? (
           <Figure value={value} scale={resolveMinorUnit(value.currency)} showProvenance={false} />
@@ -429,9 +420,7 @@ export function PositionsPieCard({ holdings, allocation }: PositionsPieCardProps
       </div>
 
       <div className="ov-card-body ov-card-fill">
-        {/* A cash-only tenant has no position but a « Liquidités » slice:
-            the ring states it rather than the "no position" note. */}
-        {holdings !== undefined && count === 0 && slices.length === 0 && (
+        {holdings !== undefined && count === 0 && slices.length === 0 && !cashPositive && (
           <p data-testid="positions-pie-empty" className="ov-note">
             {OVERVIEW_COPY.positionsPieEmpty}
           </p>
@@ -452,25 +441,33 @@ export function PositionsPieCard({ holdings, allocation }: PositionsPieCardProps
               order="given"
               size={RING.size}
               thickness={RING.thickness}
+              gap={RING.gap}
               showLegend={false}
               labelled
               activeKind={activeKind}
               onActiveKindChange={setActiveKind}
               testId="positions-pie"
-              centerValue={fill(
-                count === 1
-                  ? OVERVIEW_COPY.positionsPieCountOne
-                  : OVERVIEW_COPY.positionsPieCountMany,
-                { count: String(count) },
-              )}
+              /* With cash beside the positions the centre says how much of
+                 the total they are; without, the ring is the whole and the
+                 count is the more useful line. */
+              centerLabel={cashPositive ? OVERVIEW_COPY.positionsPieInvested : undefined}
+              centerValue={
+                cashPositive
+                  ? investedPercentText(slices)
+                  : fill(
+                      count === 1
+                        ? OVERVIEW_COPY.positionsPieCountOne
+                        : OVERVIEW_COPY.positionsPieCountMany,
+                      { count: String(count) },
+                    )
+              }
               label={OVERVIEW_COPY.positionsPieDonut}
             />
-            {/* The visible legend — the ring's rows, sharing its active
-                slice. No links here: the arcs are the keyboard path. */}
+            {/* The visible legend — the ring's named arcs, sharing its active
+                slice: dot · logo · name · share · value, one line each. */}
             <ul data-testid="positions-pie-legend" className="ov-pie-legend">
-              {legend.map((row) => {
-                const active =
-                  activeKind !== undefined && row.kinds.includes(activeKind) ? "true" : undefined;
+              {shown.map((row) => {
+                const active = activeKind === row.key ? "true" : undefined;
                 return (
                   <li
                     key={row.key}
@@ -478,8 +475,8 @@ export function PositionsPieCard({ holdings, allocation }: PositionsPieCardProps
                     data-kind={row.key}
                     data-active={active}
                     data-selectable={row.holding === undefined ? undefined : "true"}
-                    className={`ov-pie-row${row.folded ? " ov-pie-row-more" : ""}`}
-                    onMouseEnter={() => setActiveKind(row.folded ? undefined : row.key)}
+                    className="ov-pie-row"
+                    onMouseEnter={() => setActiveKind(row.key)}
                     onMouseLeave={() => setActiveKind(undefined)}
                     onClick={
                       row.holding === undefined
@@ -497,9 +494,8 @@ export function PositionsPieCard({ holdings, allocation }: PositionsPieCardProps
                       style={{ background: row.color }}
                       aria-hidden="true"
                     />
-                    {/* The logo, where the tenant uploaded one — the same
-                        `<img>` the ring's marker draws; otherwise an empty cell
-                        so the columns stay aligned (FR-314: no request). */}
+                    {/* The logo, where the tenant uploaded one; otherwise an
+                        empty cell so the columns stay aligned (FR-314: no request). */}
                     <span className="ov-pie-icon" data-testid="positions-pie-row-icon">
                       {row.holding !== undefined && (
                         <InstrumentIconTile
@@ -511,15 +507,12 @@ export function PositionsPieCard({ holdings, allocation }: PositionsPieCardProps
                         </InstrumentIconTile>
                       )}
                     </span>
-                    {/* Name over code, one cell: with the logo beside it the
-                        legend cannot afford a column for each. */}
-                    <span className="ov-pie-identity">
-                      <span data-testid="positions-pie-name" className="ov-pie-name">
-                        {row.label}
-                      </span>
-                      <span data-testid="positions-pie-code" className="ov-pie-code k-mono">
-                        {row.code}
-                      </span>
+                    <span
+                      data-testid="positions-pie-name"
+                      className="ov-pie-name"
+                      title={row.label}
+                    >
+                      {row.label}
                     </span>
                     <span data-testid="positions-pie-percent" className="ov-pie-percent k-num">
                       {row.percentText}
@@ -537,6 +530,56 @@ export function PositionsPieCard({ holdings, allocation }: PositionsPieCardProps
                 );
               })}
             </ul>
+          </div>
+        )}
+
+        {/* One line under the ring and its legend: what the arc colours mean,
+            the positions the legend does not name, and the cash beside them. */}
+        {(slices.length > 0 || cashPositive) && (
+          <div className="ov-pie-foot" data-testid="positions-pie-foot">
+            <ul className="ov-pie-classes" data-testid="positions-pie-classes">
+              {classes.map((kind) => (
+                <li key={kind} data-kind={kind}>
+                  <span
+                    className="ov-pie-dot"
+                    style={{ background: assetClassColor(kind) }}
+                    aria-hidden="true"
+                  />
+                  {assetClassLabel(kind)}
+                </li>
+              ))}
+              {more !== undefined && (
+                <li data-testid="positions-pie-more" data-kind={more.key}>
+                  <span
+                    className="ov-pie-dot"
+                    style={{ background: more.color }}
+                    aria-hidden="true"
+                  />
+                  {more.label}
+                  <span data-testid="positions-pie-more-percent" className="ov-pie-percent k-num">
+                    {more.percentText}
+                  </span>
+                </li>
+              )}
+            </ul>
+            {cashRow !== undefined && (
+              <p className="ov-pie-cash" data-testid="positions-pie-cash">
+                <span className="ov-pie-cash-label">{CASH_COPY.label}</span>
+                <span data-testid="positions-pie-cash-percent" className="ov-pie-percent k-num">
+                  {cashRow.percentageText ??
+                    (cashRow.units === undefined ? "" : formatUnitsAsPercentage(cashRow.units))}
+                </span>
+                {cashValue !== undefined && (
+                  <span data-testid="positions-pie-cash-value" className="ov-pie-value k-num">
+                    <Figure
+                      value={cashValue}
+                      scale={resolveMinorUnit(cashValue.currency)}
+                      showProvenance={false}
+                    />
+                  </span>
+                )}
+              </p>
+            )}
           </div>
         )}
       </div>
