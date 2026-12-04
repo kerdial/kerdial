@@ -38,6 +38,12 @@ async function openHoldings(page: import("@playwright/test").Page): Promise<void
   await mockPortfolios(page);
   await page.goto("/holdings");
   await expect(page.getByTestId("holdings-screen")).toBeVisible();
+  // Desktop: « Saisir un cours » is in the line's detail panel, so open it.
+  // The phone's cards carry the action themselves.
+  const list = page.getByTestId("holdings-table").or(page.getByTestId("holdings-card-list"));
+  await expect(list).toBeVisible();
+  const rowDetail = page.getByTestId("holding-row-detail");
+  if ((await rowDetail.count()) > 0) await rowDetail.first().click();
 }
 
 test.describe("manual price entry — UR-14's seven questions (AC130)", () => {

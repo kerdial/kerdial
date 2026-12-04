@@ -1,5 +1,5 @@
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   RouterProvider,
@@ -47,6 +47,19 @@ vi.mock("../lib/api-client.js", async () => {
     requestQuoteRefresh: vi.fn(),
   };
 });
+
+// The desktop table is window-virtualised, and jsdom has no layout to
+// virtualise against — the same stand-in `HoldingsTable.test.tsx` uses. The
+// mobile tests below never reach it.
+vi.mock("@tanstack/react-virtual", () => ({
+  useWindowVirtualizer: ({ count }: { count: number }) => ({
+    getVirtualItems: () =>
+      Array.from({ length: count }, (_, index) => ({ index, start: index * 56, key: index })),
+    getTotalSize: () => count * 56,
+    measureElement: () => undefined,
+    options: { scrollMargin: 0 },
+  }),
+}));
 
 vi.mock("../lib/allocation.js", async () => {
   const actual =
@@ -125,6 +138,18 @@ function closedPositionsResponse(
     ...overrides,
   };
 }
+
+const ZERO_USD = { amount: "0", currency: "USD", provenance: { derivedFrom: [] } };
+/** One sale leg; the tests override `gainBase`, the only field the screen sums. */
+const REALIZED_LEG = {
+  portfolioId: "p",
+  tradeDate: "2026-01-02",
+  quantitySold: "1",
+  gainBase: ZERO_USD,
+  gainNative: ZERO_USD,
+  fxComponentBase: ZERO_USD,
+  proceedsBase: ZERO_USD,
+};
 
 function stubMatchMedia(matches: boolean): void {
   Object.defineProperty(window, "matchMedia", {
@@ -253,16 +278,50 @@ describe("<HoldingsRoute> — summary strip", () => {
     );
   });
 
-  it("top-concentration fills the fourth slot, from the same allocation the table/card list consumes", async () => {
+  it("the concentration tile reads the same allocation the table/card list consumes", async () => {
     mockedApiClient.fetchHoldings.mockResolvedValue(holdingsResponse());
     renderRoute();
-    // The 4-up strip is exactly four cells. The fourth was once meant
-    // as a cash balance; the slot carries the concentration figure instead
-    // and portfolio-cash did not restore the tile (PC-L10) — the cash is a row.
     await waitFor(() =>
       expect(screen.getByTestId("holdings-top-concentration")).toHaveTextContent("100.00%"),
     );
-    expect(screen.getByTestId("holdings-summary").children).toHaveLength(4);
+  });
+
+  it("states the day's move and the realised result only when the response carries them", async () => {
+    const [base] = holdingsResponse().holdings;
+    mockedApiClient.fetchHoldings.mockResolvedValue(holdingsResponse());
+    renderRoute();
+    await waitFor(() => expect(screen.getByTestId("holdings-day-change")).toHaveTextContent("—"));
+    expect(screen.getByTestId("holdings-total-realized")).toHaveTextContent("—");
+    expect(screen.getByTestId("holdings-day-change")).not.toHaveAttribute("data-tone");
+
+    mockedApiClient.fetchHoldings.mockResolvedValue(
+      holdingsResponse({
+        dayChange: { amount: "-12.50", currency: "USD", provenance: { derivedFrom: [] } },
+        holdings: [
+          {
+            ...base!,
+            realizedGains: [
+              {
+                ...REALIZED_LEG,
+                gainBase: { amount: "40.00", currency: "EUR", provenance: { derivedFrom: [] } },
+              },
+              {
+                ...REALIZED_LEG,
+                gainBase: { amount: "2.25", currency: "EUR", provenance: { derivedFrom: [] } },
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    cleanup();
+    renderRoute();
+    await waitFor(() =>
+      expect(screen.getByTestId("holdings-day-change")).toHaveTextContent("12.50 USD"),
+    );
+    expect(screen.getByTestId("holdings-day-change")).toHaveAttribute("data-tone", "loss");
+    expect(screen.getByTestId("holdings-total-realized")).toHaveTextContent("42.25 EUR");
+    expect(screen.getByTestId("holdings-total-realized")).toHaveAttribute("data-tone", "gain");
   });
 
   it("AC-580/AC-577: the « Liquidités » row states the cash and its share, the total includes it, the concentration tile ignores it", async () => {
@@ -354,6 +413,84 @@ describe("<HoldingsRoute> — summary strip", () => {
     );
     expect(screen.queryByRole("navigation", { name: /pagination/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/page \d+ sur \d+/i)).not.toBeInTheDocument();
+  });
+});
+
+describe("<HoldingsRoute> — desktop: lines by class, and the detail panel", () => {
+  beforeEach(() => {
+    stubMatchMedia(true);
+  });
+
+  it("groups the lines by class, each group stating the sum of its lines' shares", async () => {
+    const [base] = holdingsResponse().holdings;
+    const value = (amount: string) => ({
+      amount,
+      currency: "USD",
+      provenance: { derivedFrom: [] },
+    });
+    mockedApiClient.fetchHoldings.mockResolvedValue(
+      holdingsResponse({
+        holdings: [
+          { ...base!, instrumentId: "a", displayName: "A", currentValue: value("100.00") },
+          { ...base!, instrumentId: "b", displayName: "B", currentValue: value("300.00") },
+          {
+            ...base!,
+            instrumentId: "c",
+            displayName: "C",
+            kind: "ETF",
+            currentValue: value("600.00"),
+          },
+        ],
+        totalValue: value("1000.00"),
+      }),
+    );
+    renderRoute();
+    const groups = await screen.findAllByTestId("positions-group");
+    // Heaviest class first; inside a class, biggest line first.
+    expect(groups.map((g) => g.getAttribute("data-kind"))).toEqual(["ETF", "SHARE"]);
+    expect(groups[0]).toHaveTextContent("60.00%");
+    expect(groups[1]).toHaveTextContent("40.00%");
+    expect(groups[1]).toHaveTextContent("400.00 USD");
+    expect(screen.getAllByTestId("holding-display-name").map((cell) => cell.textContent)).toEqual([
+      "C",
+      "B",
+      "A",
+    ]);
+    expect(mockedAllocation.computeAllocation).toHaveBeenCalledTimes(1);
+  });
+
+  it("a row carries no quantity or price; pressing it opens the panel that does, and closing slides it out", async () => {
+    mockedApiClient.fetchHoldings.mockResolvedValue(holdingsResponse());
+    renderRoute();
+    const row = await screen.findByTestId("holding-row-detail");
+    expect(row).not.toHaveTextContent("110.00");
+    expect(screen.queryByTestId("position-detail")).not.toBeInTheDocument();
+
+    fireEvent.click(row);
+    const panel = screen.getByTestId("position-detail");
+    expect(panel).toHaveAttribute("data-state", "open");
+    expect(row).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("position-detail-quantity")).toHaveTextContent("10");
+    expect(screen.getByTestId("position-detail-pmp")).toHaveTextContent("100.00 USD");
+    expect(screen.getByTestId("position-detail-price")).toHaveTextContent("110.00 USD");
+    expect(screen.getByTestId("holding-open-instrument")).toHaveAttribute(
+      "href",
+      "/instruments/11111111-1111-1111-1111-111111111111",
+    );
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByTestId("position-detail-close"));
+      // Still mounted while it leaves, and no longer the open line.
+      expect(screen.getByTestId("position-detail")).toHaveAttribute("data-state", "closing");
+      expect(row).toHaveAttribute("aria-pressed", "false");
+      act(() => {
+        vi.advanceTimersByTime(250);
+      });
+      expect(screen.queryByTestId("position-detail")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

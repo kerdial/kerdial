@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { requestQuoteRefresh } from "../lib/api-client.js";
 import { messageForError } from "../lib/problem-messages.js";
 import { HOLDINGS_COPY } from "../lib/copy/holdings.js";
+import { fill } from "../lib/copy/fill.js";
 import { Decimal } from "@kerdial/core-decimal";
 import { computeAllocation, topConcentration } from "../lib/allocation.js";
 import type { AllocationResult } from "../lib/allocation.js";
@@ -11,7 +12,8 @@ import { Figure } from "../components/Figure.js";
 import { ClosedPositionsCardList } from "../components/ClosedPositionsCardList.js";
 import { ClosedPositionsTable } from "../components/ClosedPositionsTable.js";
 import { HoldingsCardList } from "../components/HoldingsCardList.js";
-import { HoldingsTable } from "../components/HoldingsTable.js";
+import { PositionDetailPanel } from "../components/PositionDetailPanel.js";
+import { PositionsTable } from "../components/PositionsTable.js";
 import { HoldingsTreemap } from "../components/HoldingsTreemap.js";
 import { KindSubtotals } from "../components/KindSubtotals.js";
 import { ManualPriceDialog } from "../components/ManualPriceDialog.js";
@@ -23,7 +25,7 @@ import {
   Card,
   DeltaValue,
   deltaSign,
-  StatTile,
+  JargonTerm,
   Tabs,
   type AllocationSegment,
 } from "../components/ui/index.js";
@@ -37,6 +39,8 @@ import {
 } from "../lib/queries.js";
 import {
   TOP_CONCENTRATION_ROW_COUNT,
+  dividendsReceivedText,
+  summarizeRealizedGains,
   sumDecimalAmounts,
   unrealizedGainLossPercentageText,
 } from "../lib/positions.js";
@@ -53,8 +57,14 @@ import { PageHeader } from "../components/PageHeader.js";
 /**
  * The Positions screen (UR-12; restyled to the Kerdial skin)
  * — a portfolio analysis screen, not merely "displayName +
- * allocation %": a 4-up stat strip in one card above a tabbed
- * table/card list.
+ * allocation %": one summary card (the total, then a tile per answer — today,
+ * latent, already realised, dividends, concentration) above a tabbed list.
+ *
+ * On desktop the open lines are `PositionsTable` — rangées par classe d'actif,
+ * a light row each — and pressing a row slides that line's
+ * `PositionDetailPanel` in beside the table: quantity, average price, current
+ * price, cost and the line's actions live there. Below the `lg` breakpoint
+ * the stacked cards carry all of it themselves, as before.
  *
  * ## The fourth stat, and where the cash went
  *
@@ -184,6 +194,35 @@ function allocationSegments(allocation: AllocationResult): readonly AllocationSe
 const QUOTE_REFRESH_POLL_WINDOW_MS = 90_000;
 const QUOTE_REFRESH_POLL_INTERVAL_MS = 5_000;
 
+/**
+ * How long a closed detail panel stays mounted so it can slide out — the
+ * `--dur-base` the stylesheet animates it on. Under `prefers-reduced-motion`
+ * the token is 0 ms and the panel is simply invisible for this long.
+ */
+const PANEL_SLIDE_MS = 220;
+
+/** `value`, and for `ms` after it becomes `undefined`, the last value it had. */
+function useLingering<T>(value: T | undefined, ms: number): T | undefined {
+  const [shown, setShown] = useState(value);
+  useEffect(() => {
+    if (value !== undefined) {
+      setShown(value);
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setShown(undefined), ms);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [value, ms]);
+  return value ?? shown;
+}
+
+/** A tile is tinted only by a figure that states a gain or a loss. */
+function toneOf(amount: string | undefined): "gain" | "loss" | undefined {
+  const sign = deltaSign(amount);
+  return sign === "flat" ? undefined : sign;
+}
+
 export function HoldingsRoute() {
   // The deadline this screen polls until — `undefined` whenever no refresh is
   // outstanding, which is also what makes `refetchInterval` `false` and leaves
@@ -227,6 +266,8 @@ export function HoldingsRoute() {
   const [addTransactionOpen, setAddTransactionOpen] = useState(false);
   const [tab, setTab] = useState<HoldingsTab>(TAB_POSITIONS);
   const [refreshNotice, setRefreshNotice] = useState<string | undefined>(undefined);
+  // The line whose detail panel is open beside the table (desktop only).
+  const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
 
   // CP-6 — see this file's header for the concurrency measurement behind
   // `enabled`. Not a preference: an unconditional second valuation read here is
@@ -305,6 +346,44 @@ export function HoldingsRoute() {
     if (data === undefined) return undefined;
     return sumDecimalAmounts(data.holdings.map((h) => h.costBasis.amount));
   }, [data]);
+
+  // A line that left the response (sold out while the panel was open) simply
+  // has no panel any more.
+  const selectedHolding =
+    selectedId === undefined
+      ? undefined
+      : data?.holdings.find((holding) => holding.instrumentId === selectedId);
+  // What the panel shows: the open line, or — for the time it takes to slide
+  // out — the line that was just closed.
+  const panelHolding = useLingering(selectedHolding, PANEL_SLIDE_MS);
+
+  useEffect(() => {
+    if (selectedId === undefined) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) setSelectedId(undefined);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [selectedId]);
+
+  // The open lines' realised result and gross dividends, each summed from the
+  // figures the rows print — the tiles and the columns are one set of numbers.
+  const realizedTotal = useMemo(
+    () => summarizeRealizedGains((data?.holdings ?? []).flatMap((h) => h.realizedGains)),
+    [data],
+  );
+  const dividendsTotalText = useMemo(() => {
+    if (data === undefined || dividends === undefined) return undefined;
+    const paid = data.holdings.flatMap((h) => {
+      const row = dividends.byInstrument.get(h.instrumentId);
+      return row === undefined ? [] : [row.grossBase];
+    });
+    return dividendsReceivedText(sumDecimalAmounts(paid).toString(), dividends.currency);
+  }, [data, dividends]);
+
+  const [investedPrefix = "", investedSuffix = ""] = HOLDINGS_COPY.investedSuffix.split("{amount}");
 
   const unrealizedPercentageText =
     data === undefined || totalCostBasis === undefined
@@ -417,39 +496,57 @@ export function HoldingsRoute() {
 
           {data.holdings.length > 0 && allocation && totalCostBasis && (
             <>
-              {/* One card, four stats, hairline dividers. Never four
-                  cards: a screen has at most two background tones and no card
-                  beside a card where a divider will do. */}
-              <Card padding="none">
-                <div data-testid="holdings-summary" className="holdings-strip">
-                  <div className="holdings-strip-cell">
-                    <StatTile
-                      data-testid="holdings-total-value"
-                      label={HOLDINGS_COPY.totalValue}
-                      value={
-                        <span className="holdings-strip-value">
-                          <Figure
-                            value={data.totalValue}
-                            scale={resolveMinorUnit(data.totalValue.currency)}
-                          />
-                        </span>
-                      }
-                    />
+              {/* One card: the total, then what it has paid so far, one tile
+                  per answer — today, latent, already realised, dividends —
+                  and how concentrated it is. */}
+              <Card padding="lg">
+                <div data-testid="holdings-summary" className="pos-hero">
+                  <div className="pos-hero-total" data-testid="holdings-total-value">
+                    <span className="micro-label">{HOLDINGS_COPY.totalValue}</span>
+                    <span className="pos-hero-figure">
+                      <Figure
+                        value={data.totalValue}
+                        scale={resolveMinorUnit(data.totalValue.currency)}
+                      />
+                    </span>
                   </div>
-                  <div className="holdings-strip-cell">
-                    <StatTile
-                      data-testid="holdings-total-unrealized"
-                      label={HOLDINGS_COPY.unrealized}
-                      hintTerm="unrealized"
-                      value={
-                        <span className="holdings-strip-value">
+
+                  <div className="pos-tiles">
+                    <div
+                      className="pos-tile"
+                      data-tone={toneOf(data.dayChange?.amount)}
+                      data-testid="holdings-day-change"
+                    >
+                      <span className="micro-label">{HOLDINGS_COPY.today}</span>
+                      <span className="pos-tile-big">
+                        {data.dayChange === undefined ? (
+                          <span className="k-num">—</span>
+                        ) : (
                           <Figure
-                            value={data.totalUnrealizedGainLoss}
-                            scale={resolveMinorUnit(data.totalUnrealizedGainLoss.currency)}
+                            value={data.dayChange}
+                            scale={resolveMinorUnit(data.dayChange.currency)}
+                            showProvenance={false}
                           />
-                        </span>
-                      }
-                      delta={
+                        )}
+                      </span>
+                    </div>
+
+                    <div
+                      className="pos-tile"
+                      data-tone={toneOf(data.totalUnrealizedGainLoss.amount)}
+                      data-testid="holdings-total-unrealized"
+                    >
+                      <span className="micro-label">
+                        <JargonTerm term="unrealized">{HOLDINGS_COPY.unrealized}</JargonTerm>
+                      </span>
+                      <span className="pos-tile-big">
+                        <Figure
+                          value={data.totalUnrealizedGainLoss}
+                          scale={resolveMinorUnit(data.totalUnrealizedGainLoss.currency)}
+                          showProvenance={false}
+                        />
+                      </span>
+                      <span className="pos-tile-sub">
                         <span data-testid="holdings-total-unrealized-percentage">
                           {unrealizedPercentageText === undefined ? (
                             <span className="k-num">—</span>
@@ -460,57 +557,97 @@ export function HoldingsRoute() {
                               size="sm"
                             />
                           )}
-                        </span>
-                      }
-                    />
-                  </div>
-                  <div className="holdings-strip-cell">
-                    <StatTile
-                      data-testid="holdings-total-cost-basis"
-                      label={HOLDINGS_COPY.costBasis}
-                      value={
-                        <span className="holdings-strip-value">
+                        </span>{" "}
+                        <span data-testid="holdings-total-cost-basis">
+                          {investedPrefix}
                           <Figure
                             value={toAutomatedFigure(
                               totalCostBasis.toString(),
                               data.totalValue.currency,
                             )}
                             scale={resolveMinorUnit(data.totalValue.currency)}
+                            showProvenance={false}
                           />
+                          {investedSuffix}
                         </span>
-                      }
-                    />
-                  </div>
-                  <div className="holdings-strip-cell">
-                    {/* The former cash tile, filled with the concentration — see
-                    this file's header. The tile ranks instruments, never the
-                    « Liquidités » row (C-13). */}
-                    <StatTile
-                      data-testid="holdings-top-concentration"
-                      label={`Concentration (top ${TOP_CONCENTRATION_ROW_COUNT})`}
-                      value={
-                        <span className="k-num">
-                          {topConcentration(
-                            allocation,
-                            TOP_CONCENTRATION_ROW_COUNT,
-                            CASH_ROW_EXCLUDED,
-                          ) ?? "—"}
-                        </span>
-                      }
-                    />
+                      </span>
+                    </div>
+
+                    <div
+                      className="pos-tile"
+                      data-tone={toneOf(realizedTotal?.totalAmount)}
+                      data-testid="holdings-total-realized"
+                    >
+                      <span className="micro-label">
+                        <JargonTerm term="realized">{HOLDINGS_COPY.realizedTotal}</JargonTerm>
+                      </span>
+                      <span className="pos-tile-big k-num">{realizedTotal?.totalText ?? "—"}</span>
+                      <span className="pos-tile-sub">{HOLDINGS_COPY.realizedTotalSub}</span>
+                    </div>
+
+                    <div className="pos-tile" data-testid="holdings-total-dividends">
+                      <span className="micro-label">{HOLDINGS_COPY.dividendsTotal}</span>
+                      <span className="pos-tile-big k-num">{dividendsTotalText ?? "—"}</span>
+                      <span className="pos-tile-sub">{HOLDINGS_COPY.dividendsTotalSub}</span>
+                    </div>
+
+                    {/* The tile ranks instruments, never the « Liquidités »
+                        row (C-13) — see this file's header. */}
+                    <div className="pos-tile" data-testid="holdings-top-concentration">
+                      <span className="micro-label">{HOLDINGS_COPY.concentration}</span>
+                      <span className="pos-tile-big k-num">
+                        {topConcentration(
+                          allocation,
+                          TOP_CONCENTRATION_ROW_COUNT,
+                          CASH_ROW_EXCLUDED,
+                        ) ?? "—"}
+                      </span>
+                      <span className="pos-tile-sub">
+                        {fill(HOLDINGS_COPY.concentrationSub, {
+                          count: String(TOP_CONCENTRATION_ROW_COUNT),
+                        })}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </Card>
 
               {isDesktop ? (
-                <HoldingsTable
-                  holdings={data.holdings}
-                  allocation={allocation}
-                  cash={cash}
-                  onEnterPrice={setManualPriceHolding}
-                  dividends={dividends}
-                  onAddTransaction={() => setAddTransactionOpen(true)}
-                />
+                <div
+                  className="pos-layout"
+                  data-panel={selectedHolding === undefined ? "closed" : "open"}
+                >
+                  <PositionsTable
+                    holdings={data.holdings}
+                    allocation={allocation}
+                    cash={cash}
+                    dividends={dividends}
+                    selectedId={selectedHolding?.instrumentId}
+                    onSelect={(holding) =>
+                      setSelectedId((current) =>
+                        current === holding.instrumentId ? undefined : holding.instrumentId,
+                      )
+                    }
+                  />
+                  <div className="pos-panel-slot">
+                    {panelHolding !== undefined && (
+                      <PositionDetailPanel
+                        holding={panelHolding}
+                        percentageText={
+                          allocation.rows.find(
+                            (row) => row.instrumentId === panelHolding.instrumentId,
+                          )?.percentageText
+                        }
+                        dividends={dividends?.byInstrument.get(panelHolding.instrumentId)}
+                        dividendsCurrency={dividends?.currency}
+                        closing={selectedHolding === undefined}
+                        onClose={() => setSelectedId(undefined)}
+                        onAddTransaction={() => setAddTransactionOpen(true)}
+                        onEnterPrice={setManualPriceHolding}
+                      />
+                    )}
+                  </div>
+                </div>
               ) : (
                 <HoldingsCardList
                   holdings={data.holdings}

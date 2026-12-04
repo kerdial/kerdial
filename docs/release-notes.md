@@ -6,6 +6,36 @@ from this file above the generated list of changes.
 
 ---
 
+## v0.5.2
+
+### « Positions », by asset class, with a detail panel
+
+The Positions screen is laid out again, on the same ideas as the dashboard and the Performance screen.
+
+**One summary card.** The total value, then one tile per answer: today's move, the latent gain or loss
+(with its percentage and the amount invested), what the open lines have already realised through sales,
+the gross dividends they have paid, and the weight of the five biggest lines.
+
+**Lines grouped by asset class** (desktop). One card per class — its weight as a bar, its share and its
+value — heaviest class first, cash last. Each row is deliberately light: weight, value, the day's move,
+latent gain or loss, realised result and dividends. The columns sort inside each class.
+
+**A detail panel that slides in.** Quantity, average price, current price and cost are no longer columns.
+Click a row and its panel slides in beside the table with all of them, plus the actions that used to sit
+at the end of the row: open the instrument, see its transactions, add a transaction, enter a price by
+hand when the instrument needs one. Click the row again, press the cross or Escape, and it slides back
+out. The panel stays in view while a long list scrolls. On a narrower window the table gives up its
+realised and dividends columns while the panel is open; both figures are in the panel. With "reduce
+motion" set in the operating system, the panel appears and disappears without the slide.
+
+Opening a line makes no request: the panel shows what the screen already loaded.
+
+**Unchanged:** the « Clôturées » and « Répartition » tabs, the phone layout below the desktop breakpoint
+(stacked cards, which already carry every figure and action), and a single portfolio's own screen, which
+keeps the dense table.
+
+No manual step.
+
 ## v0.5.1
 
 ### « Performance », on three questions
