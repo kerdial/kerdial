@@ -6,6 +6,39 @@ from this file above the generated list of changes.
 
 ---
 
+## v0.5.1
+
+### « Performance », on three questions
+
+The Performance screen is laid out again, in the order the questions come.
+
+**Combien ai-je gagné ?** The gain over the selected period, in your base currency, as the large figure.
+Under it, one bar: the value at the start of the period, what you paid in (or took out), and what the
+money earned (or lost). The three add up to the value at the end. The value curve against the capital
+invested follows.
+
+**À quel rythme ?** The time-weighted return as the large figure, the money-weighted return and the
+number of positive months under it, and the return per day, week, month or year as bars.
+
+**Avec quelles secousses ?** The deepest fall from a high over the period, the worst and the best month,
+and a chart of how far the portfolio sat below its last high, day by day. The line under the chart says
+when the deepest fall began, when it bottomed, and whether the high has been regained.
+
+« Comment ces chiffres sont calculés » is now a few lines at the bottom of the screen.
+
+**Three things read differently from before.**
+
+- **The return per period no longer counts a deposit as a gain.** Each bar is now computed with the
+  deposits and withdrawals of the period taken out, as the time-weighted return is. A month in which you
+  paid money in will show a different, smaller figure than it did. The falls are measured the same way.
+- **The tables are closed by default.** Each sits under its chart, behind « Voir le tableau ».
+- **The value chart no longer starts at zero.** Its axis covers the range the value moved in; the bar
+  above it shows the true proportions.
+
+This is a display change only. The AI-assistant tools and the export are unchanged.
+
+No manual step.
+
 ## v0.5.0
 
 ### A lighter « Aperçu »
