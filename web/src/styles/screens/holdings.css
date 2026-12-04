@@ -21,55 +21,372 @@
   gap: var(--space-5);
 }
 
-/* ───────────────────────────  the stat strip  ─────────────────────────── */
+/* ──────────────────────────  the summary card  ────────────────────────── */
 
-/* One card, four stats, hairline dividers — never four shadowed cards
-   (the design allows at most two background tones, and never a card beside a card where a
-   divider will do). */
-.holdings-strip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+/* The Positions screen's summary: the total, then one tile per answer. A tile
+   is a sunken ground inside the one card — never a second card — and takes the
+   gain or loss ground only when its own figure states one. */
+.pos-hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
 }
-.holdings-strip-cell {
-  padding: var(--pad-card);
-  border-left: 1px solid var(--border-subtle);
-  min-width: 0;
+.pos-hero-total {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
-.holdings-strip-cell:first-child {
-  border-left: 0;
-}
-.holdings-strip-value {
+.pos-hero-figure {
+  font: var(--text-display-m);
+  color: var(--text-strong);
   overflow-wrap: anywhere;
 }
+.pos-tiles {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.pos-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--bg-app);
+}
+.pos-tile[data-tone="gain"] {
+  background: var(--gain-100);
+}
+.pos-tile[data-tone="loss"] {
+  background: var(--loss-100);
+}
+.pos-tile-big {
+  font: var(--text-title-m);
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+.pos-tile[data-tone="gain"] .pos-tile-big,
+.pos-tile[data-tone="gain"] .pos-tile-big .k-figure-value {
+  color: var(--text-gain);
+}
+.pos-tile[data-tone="loss"] .pos-tile-big,
+.pos-tile[data-tone="loss"] .pos-tile-big .k-figure-value {
+  color: var(--text-loss);
+}
+.pos-tile-sub {
+  font: var(--text-body-s);
+  color: var(--text-body);
+}
 
-@media (max-width: 900px) {
-  .holdings-strip {
+@media (max-width: 1100px) {
+  .pos-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .pos-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  /* The dividers follow the wrap: column 1 of each row loses its rule, and the
-     second row gains a horizontal one. */
-  .holdings-strip-cell:nth-child(2n + 1) {
-    border-left: 0;
-  }
-  .holdings-strip-cell:nth-child(n + 3) {
-    border-top: 1px solid var(--border-subtle);
+}
+@media (max-width: 399px) {
+  .pos-tiles {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
-/* After the 900px rule on purpose: it is the one this overrides. Below 400px a two-up cell is ~120px, and « 5 291,73 EUR » with its two
-   provenance glyphs beside it broke *inside the number* (`overflow-wrap:
-   anywhere` above has no better place to break). One column: the figure
-   keeps its line. */
-@media (max-width: 399px) {
-  .holdings-strip {
-    grid-template-columns: minmax(0, 1fr);
+/* ─────────────────  the grouped table and its detail panel  ─────────────── */
+
+/* The table and, when a line is open, its panel. The second track is animated
+   from nothing to the panel's width, so the table gives way as the panel
+   slides in and takes the room back as it leaves — on `--dur-base`, which is
+   0 ms under `prefers-reduced-motion`. */
+.pos-layout {
+  --pos-panel-width: 340px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 0px;
+  align-items: start;
+  transition: grid-template-columns var(--dur-base) var(--ease-out);
+}
+.pos-layout[data-panel="open"] {
+  grid-template-columns: minmax(0, 1fr) calc(var(--pos-panel-width) + var(--space-4));
+}
+
+/* The slot clips the panel while its track is narrower than it is; the panel
+   itself keeps its full width throughout, so its text never reflows mid-slide.
+   Sticky: the panel stays in view while a long list scrolls past. */
+.pos-panel-slot {
+  position: sticky;
+  top: var(--space-4);
+  min-width: 0;
+  overflow: hidden;
+  /* Room for the card's shadow inside the clip. */
+  padding: var(--space-1) var(--space-1) var(--space-4) var(--space-4);
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0 0;
+}
+.pos-panel {
+  width: var(--pos-panel-width);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--pad-card);
+  animation: pos-panel-in var(--dur-base) var(--ease-out) both;
+}
+.pos-panel[data-state="closing"] {
+  animation: pos-panel-out var(--dur-base) var(--ease-in-out) both;
+}
+@keyframes pos-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
   }
-  .holdings-strip-cell {
-    border-left: 0;
+  to {
+    opacity: 1;
+    transform: none;
   }
-  .holdings-strip-cell + .holdings-strip-cell {
-    border-top: 1px solid var(--border-subtle);
+}
+@keyframes pos-panel-out {
+  from {
+    opacity: 1;
+    transform: none;
   }
+  to {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+
+.pos-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.pos-panel-name {
+  margin: 0;
+  font: var(--text-title-s);
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+.pos-panel-price {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.pos-panel-price-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.pos-panel-price-value {
+  font: var(--text-title-l);
+  color: var(--text-strong);
+}
+.pos-panel-facts {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pos-panel-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--size-body-s);
+}
+.pos-panel-facts dt {
+  color: var(--text-muted);
+}
+.pos-panel-facts dd {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  color: var(--text-strong);
+  font-weight: var(--weight-semibold);
+  text-align: right;
+}
+.pos-panel-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.pos-panel-actions > :first-child {
+  grid-column: 1 / -1;
+}
+.pos-panel-actions .k-btn {
+  justify-content: center;
+  text-decoration: none;
+}
+
+/* Seven columns: asset · weight · value · day · latent · realised · dividends. */
+.pos-table {
+  min-width: 0;
+  container: pos-table / inline-size;
+}
+.pos-grid {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 2.4fr) minmax(56px, 0.6fr) minmax(0, 1.1fr) minmax(72px, 0.8fr)
+    minmax(0, 1.2fr) minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--pad-card);
+}
+.pos-head {
+  color: var(--text-muted);
+  font: var(--text-label);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  height: var(--row-height-compact);
+}
+.pos-head > span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  white-space: nowrap;
+}
+.pos-head > .holdings-cell-num {
+  justify-content: flex-end;
+}
+.pos-grid > .holdings-cell-num,
+.pos-grid > .holdings-pl {
+  white-space: nowrap;
+}
+.pos-scroll {
+  overflow-x: auto;
+}
+
+/* With the panel open on a narrower screen the table is too tight for seven
+   columns. The two it gives up — realised and dividends — are stated in the
+   panel that took the room. */
+@container pos-table (max-width: 700px) {
+  .pos-grid {
+    grid-template-columns:
+      minmax(0, 2.2fr) minmax(56px, 0.6fr) minmax(0, 1.2fr) minmax(72px, 0.8fr)
+      minmax(0, 1.2fr);
+  }
+  .pos-grid > :nth-child(n + 6) {
+    display: none;
+  }
+}
+
+/* The cards are drawn by the list's own items — it is a flat, virtualised list
+   (`PositionsTable.tsx`): a group header carries the top corners, the group's
+   last row the bottom ones, and every row in between the two sides. */
+.pos-item {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+.pos-item-group {
+  padding-top: var(--space-4);
+}
+.pos-item-group[data-first] {
+  padding-top: 0;
+}
+.pos-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--row-height);
+  padding: 0 var(--pad-card);
+  border: 1px solid var(--border-subtle);
+  border-bottom: 0;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: var(--surface-card);
+}
+.pos-group-dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: var(--radius-pill);
+}
+.pos-group-title {
+  margin: 0;
+  font: var(--text-title-s);
+  color: var(--text-strong);
+}
+.pos-group-count {
+  font-size: var(--size-body-s);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.pos-group-bar {
+  flex: 1;
+  min-width: var(--space-6);
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+.pos-group-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+}
+.pos-group-share {
+  font-size: var(--size-body-s);
+  font-weight: var(--weight-semibold);
+  color: var(--text-strong);
+}
+.pos-group-value {
+  font: var(--text-body-m);
+  font-weight: var(--weight-bold);
+  color: var(--text-strong);
+}
+
+.pos-item-row {
+  border: 1px solid var(--border-subtle);
+  border-top: 0;
+  border-bottom: 0;
+  background: var(--surface-card);
+}
+.pos-item-row[data-last] {
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  overflow: hidden;
+}
+/* The 56px data line, like the dense table's: fixed, so a hover or a selection
+   changes a background and nothing else. */
+.pos-row-main {
+  width: 100%;
+  height: var(--row-height);
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  background: transparent;
+  font: inherit;
+  font-size: var(--size-body-s);
+  color: var(--text-body);
+  text-align: left;
+}
+.pos-row-button {
+  cursor: pointer;
+}
+.pos-row-button:hover {
+  background: var(--paper-50);
+}
+.pos-row-button:focus-visible {
+  outline: 2px solid var(--border-brand);
+  outline-offset: -2px;
+}
+.pos-item-row[data-selected] .pos-row-button {
+  background: var(--surface-brand-soft);
+}
+.pos-absent {
+  color: var(--text-muted);
+}
+.pos-count {
+  margin: var(--space-3) 0 0;
+  font-size: var(--size-body-s);
+  color: var(--text-muted);
 }
 
 /* ────────────────────────────  the table  ─────────────────────────────── */

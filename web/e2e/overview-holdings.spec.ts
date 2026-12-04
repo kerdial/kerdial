@@ -272,9 +272,11 @@ test.describe("holdings screen (AC25)", () => {
     const soldRow = rows.filter({ hasText: INSTRUMENT_ID });
     const neverSoldRow = rows.filter({ hasText: SETTLEMENT_INSTRUMENT_ID_2 });
 
-    await expect(soldRow.getByTestId("holding-quantity")).toContainText("10");
-    await expect(soldRow.getByTestId("holding-pmp")).toContainText("100.00 USD");
-    await expect(soldRow.getByTestId("holding-current-price")).toContainText("110.00 USD");
+    if (isMobileProject) {
+      await expect(soldRow.getByTestId("holding-quantity")).toContainText("10");
+      await expect(soldRow.getByTestId("holding-pmp")).toContainText("100.00 USD");
+      await expect(soldRow.getByTestId("holding-current-price")).toContainText("110.00 USD");
+    }
     await expect(soldRow.getByTestId("holding-current-value")).toContainText("1 100.00 USD");
     await expect(soldRow.getByTestId("holding-unrealized-gain-loss")).toContainText("100.00 USD");
 
@@ -291,15 +293,27 @@ test.describe("holdings screen (AC25)", () => {
     // discipline SLICE 1's `<details>`-visibility lesson requires. The
     // itemised per-sale list (asserted `not.toBeVisible()` just above) stays
     // hidden; only the compact indicator is visible collapsed.
-    const indicator = soldRow.getByTestId("holding-realized-gains-indicator");
-    await expect(indicator).toBeVisible();
-    // A positive realised result is a *plus-value* and says so — the label used
-    // to read "Gains réalisés" whatever the sign, so a loss read as a gain.
-    await expect(indicator).toContainText("Plus-value réalisée (1)");
-    await expect(indicator).toContainText("42.00 EUR");
-    await expect(indicator).toHaveAttribute("data-sign", "gain");
-    // A holding with no realized result shows no indicator at all.
-    await expect(neverSoldRow.getByTestId("holding-realized-gains-indicator")).toHaveCount(0);
+    if (isMobileProject) {
+      const indicator = soldRow.getByTestId("holding-realized-gains-indicator");
+      await expect(indicator).toBeVisible();
+      // A positive realised result is a *plus-value* and says so — the label used
+      // to read "Gains réalisés" whatever the sign, so a loss read as a gain.
+      await expect(indicator).toContainText("Plus-value réalisée (1)");
+      await expect(indicator).toContainText("42.00 EUR");
+      await expect(indicator).toHaveAttribute("data-sign", "gain");
+      // A holding with no realized result shows no indicator at all.
+      await expect(neverSoldRow.getByTestId("holding-realized-gains-indicator")).toHaveCount(0);
+    } else {
+      // On desktop the signal is a column of its own, under « Déjà réalisé ».
+      await expect(soldRow.getByTestId("holding-realized")).toContainText("42.00 EUR");
+      await expect(neverSoldRow.getByTestId("holding-realized")).toHaveText("—");
+
+      // What left the row is in the line's panel.
+      await soldRow.getByTestId("holding-row-detail").click();
+      await expect(page.getByTestId("position-detail-quantity")).toContainText("10");
+      await expect(page.getByTestId("position-detail-pmp")).toContainText("100.00 USD");
+      await expect(page.getByTestId("position-detail-price")).toContainText("110.00 USD");
+    }
 
     // AC25's conditional clause, at the screen: the row expander and the
     // itemised per-sale list inside it are gone, so the compact indicator is

@@ -61,7 +61,7 @@ All screenshots show invented demo data.
 
 ![Overview: portfolio value, invested capital and allocation](docs/images/dashboard.png)
 
-![Positions: every holding with its value, gain and weight](docs/images/holdings.png)
+![Positions: lines grouped by asset class, with one line's detail panel open](docs/images/holdings.png)
 
 ![Performance: the period's gain, the returns per month and the deepest fall](docs/images/performance.png)
 

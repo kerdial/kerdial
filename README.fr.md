@@ -68,7 +68,7 @@ Toutes les captures montrent des données de démonstration inventées.
 
 ![Vue d'ensemble : valeur du portefeuille, capital investi et répartition](docs/images/dashboard.png)
 
-![Positions : chaque ligne avec sa valeur, sa plus-value et son poids](docs/images/holdings.png)
+![Positions : les lignes par classe d'actif, avec le détail d'une ligne ouvert](docs/images/holdings.png)
 
 ![Performance : le gain de la période, le rendement mois par mois et la plus forte baisse](docs/images/performance.png)
 

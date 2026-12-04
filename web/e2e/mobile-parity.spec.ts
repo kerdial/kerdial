@@ -71,9 +71,18 @@ test("overview and holdings render the same figures on desktop and iPhone 14 for
     ? page.getByTestId("holding-card")
     : page.getByTestId("holdings-table-row");
   await expect(row).toHaveCount(1);
-  await expect(row.getByTestId("holding-quantity")).toContainText("7");
-  await expect(row.getByTestId("holding-pmp")).toContainText("20.00 USD");
-  await expect(row.getByTestId("holding-current-price")).toContainText("25.00 USD");
+  if (isMobileProject) {
+    await expect(row.getByTestId("holding-quantity")).toContainText("7");
+    await expect(row.getByTestId("holding-pmp")).toContainText("20.00 USD");
+    await expect(row.getByTestId("holding-current-price")).toContainText("25.00 USD");
+  } else {
+    // The desktop row is light: quantity, average price and current price are
+    // in the line's detail panel, one press away.
+    await row.getByTestId("holding-row-detail").click();
+    await expect(page.getByTestId("position-detail-quantity")).toContainText("7");
+    await expect(page.getByTestId("position-detail-pmp")).toContainText("20.00 USD");
+    await expect(page.getByTestId("position-detail-price")).toContainText("25.00 USD");
+  }
   await expect(row.getByTestId("holding-current-value")).toContainText("175.00 USD");
   await expect(row.getByTestId("holding-unrealized-gain-loss")).toContainText("35.00 USD");
 });

@@ -57,13 +57,39 @@ export type HoldingsCopyKey =
   | "cardSortBy"
   | "cardSortAscending"
   | "cardSortDescending"
+  // --- the summary tiles
+  | "today"
+  | "investedSuffix"
+  | "realizedTotal"
+  | "realizedTotalSub"
+  | "dividendsTotal"
+  | "dividendsTotalSub"
+  | "concentration"
+  | "concentrationSub"
+  // --- the grouped table and its detail panel
+  | "columnAsset"
+  | "columnDay"
+  | "columnRealized"
+  | "columnDividends"
+  | "groupLinesOne"
+  | "groupLinesMany"
+  | "rowDetail"
+  | "detailPanel"
+  | "detailClose"
+  | "detailCurrentPrice"
+  | "detailValue"
+  | "detailWeight"
+  | "detailRealized"
+  | "detailOpenInstrument"
+  | "detailTransactions"
+  | "detailAddTransaction"
   // --- the dashboard panels
   | "exposureTotalUnavailable"
   | "exposureUnreconciled";
 
 export const HOLDINGS_COPY = {
   screenTitle: "Positions",
-  screenSubtitle: "Toutes vos lignes, valorisées et pondérées.",
+  screenSubtitle: "Toutes vos lignes, rangées par classe d'actif.",
   refreshQuotes: "Actualiser les cours",
   loadingPositions: "des positions",
   positionsPanel: "Positions",
@@ -127,6 +153,32 @@ export const HOLDINGS_COPY = {
   cardSortBy: "Trier par",
   cardSortAscending: "Croissant",
   cardSortDescending: "Décroissant",
+
+  today: "Aujourd'hui",
+  investedSuffix: "sur {amount} investis",
+  realizedTotal: "Déjà réalisé",
+  realizedTotalSub: "ventes sur les lignes ouvertes",
+  dividendsTotal: "Dividendes reçus",
+  dividendsTotalSub: "bruts, sur les lignes ouvertes",
+  concentration: "Concentration",
+  concentrationSub: "poids des {count} premières lignes",
+
+  columnAsset: "Actif",
+  columnDay: "Jour",
+  columnRealized: "Réalisé",
+  columnDividends: "Dividendes",
+  groupLinesOne: "{count} ligne",
+  groupLinesMany: "{count} lignes",
+  rowDetail: "Détail de {name}",
+  detailPanel: "Détail de la position",
+  detailClose: "Fermer le détail",
+  detailCurrentPrice: "Prix actuel",
+  detailValue: "Valeur",
+  detailWeight: "Poids",
+  detailRealized: "Résultat réalisé",
+  detailOpenInstrument: "Ouvrir la fiche",
+  detailTransactions: "Transactions",
+  detailAddTransaction: "Transaction",
 
   exposureTotalUnavailable: "Répartition indisponible : la valeur totale n'est pas exploitable.",
   exposureUnreconciled:
