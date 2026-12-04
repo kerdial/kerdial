@@ -95,7 +95,10 @@ test.describe("the strip at 320 px", () => {
       await gotoAppShell(page);
       const strip = page.getByTestId("exposure-strip");
       await expect(strip).toBeVisible();
+      // One dimension is shown at a time, behind the card's tab strip.
+      const tabOf = { sector: "Secteur", country: "Pays" } as const;
       for (const dimension of ["sector", "country"] as const) {
+        await strip.getByRole("tab", { name: tabOf[dimension] }).click();
         const legend = page.getByTestId(`exposure-strip-buckets-${dimension}`);
         await legend.scrollIntoViewIfNeeded();
         // Cash is on the type bar only: these two break down the securities alone.
@@ -104,6 +107,7 @@ test.describe("the strip at 320 px", () => {
       await expect(page.getByTestId("exposure-strip-subtotals")).toContainText("Liquidités");
       await expect(page.getByTestId("exposure-strip-percentage-CASH")).toHaveText(cash.legend);
       for (const dimension of ["sector", "country"] as const) {
+        await strip.getByRole("tab", { name: tabOf[dimension] }).click();
         const legend = page.getByTestId(`exposure-strip-buckets-${dimension}`);
         // The text's own rectangles, not the box: an unbreakable run overflows its box.
         const rights = await legend.evaluate((element) => {

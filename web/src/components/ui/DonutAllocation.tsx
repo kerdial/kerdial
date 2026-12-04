@@ -95,6 +95,8 @@ export interface DonutAllocationProps {
   readonly segments: readonly DonutSegment[];
   readonly size?: number;
   readonly thickness?: number;
+  /** Px of track left showing after each arc, so two neighbours of one colour stay two arcs. An arc no longer than the gap is drawn whole. */
+  readonly gap?: number;
   readonly centerLabel?: string;
   readonly centerValue?: string;
   readonly label: string;
@@ -225,6 +227,7 @@ export function DonutAllocation({
   segments,
   size = 148,
   thickness = 20,
+  gap = 0,
   centerLabel,
   centerValue,
   label,
@@ -299,7 +302,8 @@ export function DonutAllocation({
               strokeWidth={thickness}
             />
             {arcs.map(({ segment, start }) => {
-              const length = (segment.percent / 100) * circumference;
+              const span = (segment.percent / 100) * circumference;
+              const length = span > gap ? span - gap : span;
               const offset = (start / 100) * circumference;
               const interactive = labelled;
               return (

@@ -276,7 +276,9 @@ export function Figure({
   if (!showProvenance) {
     return (
       <span data-testid="figure" className="inline-flex items-center gap-1">
-        <span className={valueClassName}>
+        {/* The dotted underline is the « M » badge's own mark — a source
+            annotation, so it goes with the badges. */}
+        <span className={`k-num ${isStale ? "k-figure-stale" : "k-figure-value"}`}>
           {formatted}
           {kind === "monetary" ? ` ${value.currency}` : null}
         </span>

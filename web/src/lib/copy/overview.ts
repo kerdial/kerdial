@@ -50,6 +50,17 @@ export type OverviewCopyKey =
   | "positionsPieAll"
   | "positionsPieCountOne"
   | "positionsPieCountMany"
+  | "positionsPieInvested"
+  | "heroGain"
+  | "heroSparkLabel"
+  | "heroSparkSince"
+  | "heroCashRing"
+  | "heroDelayed"
+  | "heroManualOne"
+  | "heroManualMany"
+  | "heroStaleOne"
+  | "heroStaleMany"
+  | "heroPinnedFx"
   | "positionsPieEmpty"
   | "positionsPieUnavailable";
 
@@ -91,6 +102,20 @@ export const OVERVIEW_COPY = {
   positionsPieAll: "Toutes les positions",
   positionsPieCountOne: "{count} position",
   positionsPieCountMany: "{count} positions",
+  /** The ring's centre when there is cash beside the positions: the label over their share of the total. */
+  positionsPieInvested: "Investi",
+  /** The hero's gain tile: value less net contributions, over the net contributions. */
+  heroGain: "Gain sur capital investi",
+  heroSparkLabel: "Évolution récente de la valeur totale",
+  heroSparkSince: "depuis le {date}",
+  heroCashRing: "Part des liquidités dans la valeur totale",
+  /** The hero's one line of caveats — what the per-figure badges used to say, once. */
+  heroDelayed: "cours différés",
+  heroManualOne: "{count} valeur saisie à la main",
+  heroManualMany: "{count} valeurs saisies à la main",
+  heroStaleOne: "{count} donnée périmée",
+  heroStaleMany: "{count} données périmées",
+  heroPinnedFx: "taux de change épinglé",
   positionsPieEmpty: "Aucune position détenue.",
   /** `computeAllocation`'s own two guards, in the exposure card's words: no total, or shares that do not reconcile. */
   positionsPieUnavailable: "Répartition indisponible : la valeur totale ne peut pas être établie.",
