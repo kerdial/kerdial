@@ -63,7 +63,7 @@ All screenshots show invented demo data.
 
 ![Positions: every holding with its value, gain and weight](docs/images/holdings.png)
 
-![Performance: time-weighted and money-weighted returns](docs/images/performance.png)
+![Performance: the period's gain, the returns per month and the deepest fall](docs/images/performance.png)
 
 <img src="docs/images/phone.png" alt="The overview on a phone" width="320">
 

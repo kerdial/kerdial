@@ -14,13 +14,6 @@
   max-width: 100%;
 }
 
-.perf-returns {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-6);
-  margin-bottom: var(--space-4);
-}
-
 .perf-absent {
   font: var(--text-body-m);
   color: var(--text-muted);
@@ -47,13 +40,6 @@
   margin: 0;
   font: var(--text-body-m);
   color: var(--text-strong);
-}
-
-@media (max-width: 639px) {
-  .perf-returns {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
-  }
 }
 
 /* ─────────────  the chart cards' header row  ───────── */
@@ -295,12 +281,10 @@
 }
 
 /* The rendered plot height — the SVG's own viewBox is 1000×200 user units
-   stretched to fit, so this is the one place the height is decided. 320 px is
-   what the base-100 chart measured before it was removed; the screen's value
-   chart should not have shrunk when it changed hands. */
+   stretched to fit, so this is the one place the height is decided. */
 .perf-inv-yaxis,
 .perf-inv-plot {
-  height: 320px;
+  height: 260px;
 }
 
 .perf-inv-yaxis {
@@ -352,9 +336,325 @@
 @media (max-width: 639px) {
   .perf-inv-yaxis,
   .perf-inv-plot {
-    height: 240px;
+    height: 200px;
   }
   .perf-inv-xlabel:nth-child(even) {
     display: none;
+  }
+}
+
+/* ─────────────  the three question cards  ─────────────
+   The screen reads top to bottom as three answers — how much, how fast, how
+   rough — one card each. The tiles restate the dashboard's tinted indicator
+   tile rather than import it: screens stay decoupled (this file's header). */
+
+.perf-stack {
+  margin-top: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.perf-question-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-4);
+}
+.perf-question {
+  font: var(--text-title-m);
+  color: var(--text-strong);
+  margin: 0;
+}
+.perf-gain {
+  font: var(--text-title-l);
+  color: var(--text-strong);
+}
+.perf-gain[data-tone="gain"],
+.perf-facts dd[data-tone="gain"] {
+  color: var(--text-gain);
+}
+.perf-gain[data-tone="loss"],
+.perf-facts dd[data-tone="loss"] {
+  color: var(--text-loss);
+}
+/* `<Figure>` sets its own ink; the sign's colour reaches it from the wrapper. */
+.perf-gain[data-tone] .k-figure-value,
+.perf-facts dd[data-tone] .k-figure-value,
+.perf-tile[data-tone] .perf-tile-big .k-figure-value {
+  color: inherit;
+}
+
+/* A chart's own caption inside a question card: quieter than the question. */
+.perf-chart-caption {
+  font: var(--text-body-s);
+  font-weight: var(--weight-semibold);
+  color: var(--text-muted);
+  margin: var(--space-5) 0 var(--space-2);
+}
+.perf-main > [data-testid="drawdown-chart"] > .perf-chart-caption {
+  margin-top: 0;
+}
+
+/* The answer on the left, its chart on the right; stacked below 900px. */
+.perf-split {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+.perf-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.perf-main {
+  min-width: 0;
+}
+.perf-split + .k-banner,
+.perf-split ~ [data-testid$="-unavailable"] {
+  margin-top: var(--space-4);
+}
+
+.perf-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--bg-app);
+}
+.perf-tile[data-tone="gain"] {
+  background: var(--gain-100);
+}
+.perf-tile[data-tone="loss"] {
+  background: var(--loss-100);
+}
+.perf-tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 28px;
+}
+.perf-tile-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: var(--radius-pill);
+  background: var(--surface-card);
+  color: var(--text-muted);
+}
+.perf-tile-big {
+  font: var(--text-title-l);
+  color: var(--text-strong);
+}
+.perf-tile[data-tone="gain"] .perf-tile-icon,
+.perf-tile[data-tone="gain"] .perf-tile-big {
+  color: var(--text-gain);
+}
+.perf-tile[data-tone="loss"] .perf-tile-icon,
+.perf-tile[data-tone="loss"] .perf-tile-big {
+  color: var(--text-loss);
+}
+.perf-tile-sub {
+  font: var(--text-body-s);
+  color: var(--text-body);
+}
+
+/* The plain figures under a tile: label left, figure right. */
+.perf-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+.perf-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.perf-facts dt {
+  font: var(--text-body-s);
+  color: var(--text-muted);
+  min-width: 0;
+}
+.perf-facts dd {
+  margin: 0;
+  font: var(--text-body-m);
+  font-weight: var(--weight-semibold);
+  color: var(--text-strong);
+  white-space: nowrap;
+}
+
+/* ─────────────  the gain bar  ───────────── */
+
+.perf-bridge-bar {
+  display: flex;
+  gap: 2px;
+  height: 28px;
+}
+.perf-bridge-seg {
+  flex: 0 0 0;
+  /* A part worth nothing still shows as a hairline, so three parts are always three. */
+  min-width: 3px;
+  border-radius: var(--radius-xs);
+}
+.perf-bridge-seg[data-tone="start"],
+.perf-bridge-swatch[data-tone="start"] {
+  background: var(--ink-200);
+}
+.perf-bridge-seg[data-tone="flow"],
+.perf-bridge-swatch[data-tone="flow"] {
+  background: var(--chart-6);
+}
+.perf-bridge-seg[data-tone="gain"],
+.perf-bridge-swatch[data-tone="gain"] {
+  background: var(--gain-500);
+}
+.perf-bridge-seg[data-tone="loss"],
+.perf-bridge-swatch[data-tone="loss"] {
+  background: var(--loss-500);
+}
+.perf-bridge-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+  margin: var(--space-3) 0 0;
+}
+.perf-bridge-parts dt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--text-body-s);
+  color: var(--text-muted);
+}
+.perf-bridge-parts dd {
+  margin: var(--space-1) 0 0;
+  font: var(--text-body-m);
+  font-weight: var(--weight-semibold);
+  color: var(--text-strong);
+}
+.perf-bridge-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-xs);
+  flex: none;
+}
+
+/* ─────────────  the drawdown plot  ───────────── */
+
+.perf-dd-yaxis,
+.perf-dd-plot {
+  height: 180px;
+}
+.perf-dd-yaxis {
+  position: relative;
+  min-width: 3.5em;
+}
+.perf-dd-body {
+  margin-top: var(--space-4);
+}
+.perf-dd-frame {
+  position: relative;
+}
+.perf-dd-plot {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.perf-dd-area {
+  fill: var(--loss-500);
+  fill-opacity: 0.14;
+}
+/* The lowest point: a dot on the line and its figure beside it, in HTML so
+   neither stretches with the plot. */
+.perf-dd-trough {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.perf-dd-trough-dot {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--loss-500);
+  box-shadow: 0 0 0 2px var(--surface-card);
+}
+.perf-dd-trough-label {
+  position: absolute;
+  left: 10px;
+  bottom: 2px;
+  font: var(--text-micro);
+  font-weight: var(--weight-semibold);
+  color: var(--text-loss);
+  white-space: nowrap;
+}
+.perf-dd-trough[data-flip="true"] .perf-dd-trough-label {
+  left: auto;
+  right: 10px;
+}
+
+/* ─────────────  tables kept under their chart  ───────────── */
+
+.perf-details {
+  margin-top: var(--space-3);
+}
+.perf-details > summary {
+  display: inline-block;
+  cursor: pointer;
+  font: var(--text-body-s);
+  font-weight: var(--weight-semibold);
+  color: var(--text-brand, var(--teal-700));
+}
+.perf-details > summary:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--teal-500));
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+/* ─────────────  the method footer  ───────────── */
+
+.perf-method-foot {
+  padding: var(--space-2) var(--space-2) 0;
+}
+.perf-method-foot .perf-section-title {
+  font: var(--text-body-s);
+  font-weight: var(--weight-semibold);
+  color: var(--text-muted);
+  margin-bottom: var(--space-1);
+}
+.perf-method-foot .perf-note {
+  margin: 0 0 var(--space-3);
+}
+.perf-method-foot .perf-method dd {
+  font: var(--text-body-s);
+}
+
+@media (max-width: 899px) {
+  .perf-split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+  }
+}
+@media (max-width: 639px) {
+  .perf-dd-yaxis,
+  .perf-dd-plot {
+    height: 150px;
+  }
+  .perf-bridge-parts {
+    gap: var(--space-3) var(--space-6);
   }
 }

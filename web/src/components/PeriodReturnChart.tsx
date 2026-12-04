@@ -70,6 +70,16 @@ const MAX_AXIS_LABELS = 12;
  * stride only ever counted labels, never the room they had.
  */
 const MIN_LABEL_SLOT_PX = 56;
+/**
+ * The narrowest bar slot that can carry its own value above (or below) the
+ * bar without touching its neighbour's — « +13.64 % » in the micro face. Under
+ * it the values stay on hover and in the table, as before.
+ */
+const MIN_VALUE_SLOT_PX = 46;
+/** Room kept between the tallest bar and the plot's edge when every bar is labelled. */
+const VALUE_ROOM = 18;
+/** How far under a falling bar its value sits, baseline to bar end. */
+const VALUE_DROP = 13;
 
 /** How many labels an axis of `width` px can carry — `undefined` (unmeasured, jsdom) means "no width constraint". */
 function labelsThatFit(width: number | undefined): number {
@@ -89,7 +99,7 @@ function isGranularity(value: string): value is ReturnGranularity {
 }
 
 /** `2026-W37` reads as «S37 2026»; a month bucket as its own `MM/YYYY`; a year bucket is already its own label. */
-function periodLabel(period: string, granularity: ReturnGranularity): string {
+export function periodLabel(period: string, granularity: ReturnGranularity): string {
   if (granularity === "year") return period;
   if (granularity === "month") {
     const [year, month] = period.split("-") as [string, string];
@@ -132,11 +142,17 @@ function pctText(pct: Decimal): string | undefined {
 }
 
 export interface PeriodReturnChartProps {
-  /** `PerformanceView.tsx`'s own `portfolioSeries.points` — the value-series chart's source, reused rather than re-fetched. */
+  /**
+   * The series each bucket's return is chained on. `PerformanceView.tsx` hands
+   * the flow-neutral index (`performance-story.ts`), so a deposit is not read
+   * as a gain; any ascending series of positive amounts works.
+   */
   readonly points: readonly ValuePoint[];
+  /** `false` when the card around the chart already carries the heading. */
+  readonly showTitle?: boolean;
 }
 
-export function PeriodReturnChart({ points }: PeriodReturnChartProps) {
+export function PeriodReturnChart({ points, showTitle = true }: PeriodReturnChartProps) {
   const [granularity, setGranularity] = useState<ReturnGranularity>("month");
   const [active, setActive] = useState<string | undefined>(undefined);
 
@@ -144,8 +160,6 @@ export function PeriodReturnChart({ points }: PeriodReturnChartProps) {
     () => computePeriodReturns(points, granularity),
     [points, granularity],
   );
-
-  const { geometry, ticks } = useMemo(() => buildGeometry(returns), [returns]);
 
   // The axis is measured, not assumed: the canvas is `width: 100%` of a
   // scroll box whose width is the card's, so the same twelve buckets own
@@ -165,6 +179,16 @@ export function PeriodReturnChart({ points }: PeriodReturnChartProps) {
   }, []);
 
   const labelStride = Math.max(1, Math.ceil(returns.length / labelsThatFit(axisWidth)));
+  // Every bar states its own figure when there is room for it; unmeasured
+  // (jsdom) or too narrow, the figure stays on hover and in the table.
+  const showAllValues =
+    axisWidth !== undefined &&
+    returns.length > 0 &&
+    axisWidth / returns.length >= MIN_VALUE_SLOT_PX;
+  const { geometry, ticks } = useMemo(
+    () => buildGeometry(returns, showAllValues),
+    [returns, showAllValues],
+  );
   const chartLabel = `${PERFORMANCE_COPY.periodReturnScrollLabel}, ${String(returns.length)} ${
     returns.length === 1 ? "période" : "périodes"
   }`;
@@ -175,7 +199,11 @@ export function PeriodReturnChart({ points }: PeriodReturnChartProps) {
           chain (below) — a reader stuck on a collapsed granularity still
           needs the control that got them there to get back out. */}
       <div className="perf-chart-head">
-        <h2 className="perf-section-title">{PERFORMANCE_COPY.periodReturnTitle}</h2>
+        {showTitle ? (
+          <h2 className="perf-section-title">{PERFORMANCE_COPY.periodReturnTitle}</h2>
+        ) : (
+          <span />
+        )}
         <SegmentedControl
           label={PERFORMANCE_COPY.periodReturnGranularity}
           size="sm"
@@ -284,7 +312,8 @@ export function PeriodReturnChart({ points }: PeriodReturnChartProps) {
                     })}
                     {returns.map((entry) => {
                       const bar = geometry.get(entry.period);
-                      if (active !== entry.period || bar?.valueText === undefined) return null;
+                      if (bar?.valueText === undefined) return null;
+                      if (!showAllValues && active !== entry.period) return null;
                       return (
                         <text
                           key={`${entry.period}-value`}
@@ -329,44 +358,47 @@ export function PeriodReturnChart({ points }: PeriodReturnChartProps) {
             </p>
           )}
 
-          <table data-testid="period-return-table" className="perf-ret-table">
-            <caption>{PERFORMANCE_COPY.periodReturnTableCaption}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{PERFORMANCE_COPY.periodReturnColumnPeriod}</th>
-                <th scope="col">{PERFORMANCE_COPY.periodReturnColumnReturn}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {returns.map((entry) => (
-                <tr
-                  key={entry.period}
-                  tabIndex={0}
-                  data-testid="period-return-row"
-                  data-period={entry.period}
-                  data-active={active === entry.period ? "true" : undefined}
-                  onMouseEnter={() => setActive(entry.period)}
-                  onMouseLeave={() => setActive(undefined)}
-                  onFocus={() => setActive(entry.period)}
-                  onBlur={() => setActive(undefined)}
-                >
-                  <td className="k-num">{periodLabel(entry.period, granularity)}</td>
-                  <td className="perf-ret-cell-num">
-                    {entry.pct === undefined ? (
-                      <span data-testid="period-return-cell-unavailable">
-                        {PERFORMANCE_COPY.periodReturnUnavailableCell}
-                      </span>
-                    ) : (
-                      <Figure
-                        value={toAutomatedFigure(toDecimalString(entry.pct))}
-                        kind="percentage"
-                      />
-                    )}
-                  </td>
+          <details className="perf-details" data-testid="period-return-details">
+            <summary>{PERFORMANCE_COPY.tableToggle}</summary>
+            <table data-testid="period-return-table" className="perf-ret-table">
+              <caption>{PERFORMANCE_COPY.periodReturnTableCaption}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{PERFORMANCE_COPY.periodReturnColumnPeriod}</th>
+                  <th scope="col">{PERFORMANCE_COPY.periodReturnColumnReturn}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {returns.map((entry) => (
+                  <tr
+                    key={entry.period}
+                    tabIndex={0}
+                    data-testid="period-return-row"
+                    data-period={entry.period}
+                    data-active={active === entry.period ? "true" : undefined}
+                    onMouseEnter={() => setActive(entry.period)}
+                    onMouseLeave={() => setActive(undefined)}
+                    onFocus={() => setActive(entry.period)}
+                    onBlur={() => setActive(undefined)}
+                  >
+                    <td className="k-num">{periodLabel(entry.period, granularity)}</td>
+                    <td className="perf-ret-cell-num">
+                      {entry.pct === undefined ? (
+                        <span data-testid="period-return-cell-unavailable">
+                          {PERFORMANCE_COPY.periodReturnUnavailableCell}
+                        </span>
+                      ) : (
+                        <Figure
+                          value={toAutomatedFigure(toDecimalString(entry.pct))}
+                          kind="percentage"
+                        />
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
         </>
       )}
     </div>
@@ -382,7 +414,10 @@ export function PeriodReturnChart({ points }: PeriodReturnChartProps) {
  * sanctioned decimal -> float conversion to `chart-series.ts`; this plot
  * needs no float at all, since every geometry input is already a `Decimal`).
  */
-function buildGeometry(returns: readonly PeriodReturn[]): {
+function buildGeometry(
+  returns: readonly PeriodReturn[],
+  labelled: boolean,
+): {
   readonly geometry: ReadonlyMap<string, BarGeometry>;
   readonly ticks: readonly {
     key: string;
@@ -404,6 +439,12 @@ function buildGeometry(returns: readonly PeriodReturn[]): {
     if (abs.gt(maxAbs)) maxAbs = abs;
   }
 
+  // With every bar labelled, the tallest one stops short of the plot's edge
+  // so its figure fits; the axis ends then state the value *at the edge*.
+  const reach = labelled ? baseline.minus(VALUE_ROOM) : baseline;
+  const edgeValue = maxAbs.mul(baseline).div(reach);
+  const valueDrop = parseDecimalString(String(VALUE_DROP));
+
   const slot = parseDecimalString("100").div(Math.max(1, returns.length)).toDecimalPlaces(4);
   const barWidth = slot.mul(BAR_SLOT_NUMERATOR).div(BAR_SLOT_DENOMINATOR).toDecimalPlaces(4);
   const gutter = slot.minus(barWidth).div(2).toDecimalPlaces(4);
@@ -415,7 +456,7 @@ function buildGeometry(returns: readonly PeriodReturn[]): {
     const magnitude =
       maxAbs.isZero() || entry.pct === undefined
         ? zero
-        : entry.pct.abs().div(maxAbs).mul(baseline).toDecimalPlaces(2);
+        : entry.pct.abs().div(maxAbs).mul(reach).toDecimalPlaces(2);
     const height = magnitude.isZero() ? zeroBarHeight : magnitude;
     const tone: BarGeometry["tone"] =
       entry.pct === undefined || entry.pct.isZero() ? "flat" : entry.pct.gt(0) ? "gain" : "loss";
@@ -427,7 +468,11 @@ function buildGeometry(returns: readonly PeriodReturn[]): {
       width: `${toDecimalString(barWidth)}%`,
       y: toDecimalString(y),
       height: toDecimalString(height),
-      labelY: toDecimalString((tone === "loss" ? y.plus(height) : y).minus(labelLift)),
+      labelY: toDecimalString(
+        labelled && tone === "loss"
+          ? y.plus(height).plus(valueDrop)
+          : (tone === "loss" ? y.plus(height) : y).minus(labelLift),
+      ),
       tone,
       valueText:
         entry.pct === undefined ? PERFORMANCE_COPY.periodReturnUnavailableCell : pctText(entry.pct),
@@ -435,9 +480,9 @@ function buildGeometry(returns: readonly PeriodReturn[]): {
   });
 
   const ticks = [
-    { key: "top", fraction: 1, value: maxAbs },
+    { key: "top", fraction: 1, value: edgeValue },
     { key: "mid", fraction: 0, value: zero },
-    { key: "bottom", fraction: -1, value: maxAbs.negated() },
+    { key: "bottom", fraction: -1, value: edgeValue.negated() },
   ].map(({ key, fraction, value }) => ({
     key,
     y: toDecimalString(baseline.minus(baseline.mul(fraction))),
