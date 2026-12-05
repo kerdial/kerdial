@@ -494,6 +494,39 @@ describe("<HoldingsRoute> — desktop: lines by class, and the detail panel", ()
   });
 });
 
+describe("<HoldingsRoute> — phone: two-line rows by class, and the detail sheet", () => {
+  beforeEach(() => {
+    stubMatchMedia(false);
+  });
+
+  it("a row states weight, value and latent result only; pressing it opens the sheet with the rest, and closing removes it", async () => {
+    mockedApiClient.fetchHoldings.mockResolvedValue(holdingsResponse());
+    renderRoute();
+    const row = await screen.findByTestId("holding-row-detail");
+    expect(screen.getByTestId("positions-group")).toHaveAttribute("data-kind", "SHARE");
+    expect(row).toHaveTextContent("1 100.00 USD");
+    expect(row).toHaveTextContent("100.00%");
+    // Quantity 10 at 110.00: neither is on the row.
+    expect(row).not.toHaveTextContent("110.00");
+    expect(screen.queryByTestId("holdings-table")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("position-detail")).not.toBeInTheDocument();
+
+    fireEvent.click(row);
+    const sheet = screen.getByTestId("position-detail");
+    expect(sheet).toHaveAttribute("role", "dialog");
+    expect(screen.getByTestId("position-detail-quantity")).toHaveTextContent("10");
+    expect(screen.getByTestId("position-detail-pmp")).toHaveTextContent("100.00 USD");
+    expect(screen.getByTestId("position-detail-price")).toHaveTextContent("110.00 USD");
+    expect(screen.getByTestId("holding-open-instrument")).toHaveAttribute(
+      "href",
+      "/instruments/11111111-1111-1111-1111-111111111111",
+    );
+
+    fireEvent.click(screen.getByTestId("position-detail-close"));
+    await waitFor(() => expect(screen.queryByTestId("position-detail")).not.toBeInTheDocument());
+  });
+});
+
 describe("<HoldingsRoute> — UR-14: onEnterPrice opens ManualPriceDialog for the clicked holding, the real seam UR-12 left undefined", () => {
   it("clicking 'Saisir un cours' on a MANUAL-quality holding opens the dialog with that holding's identity", async () => {
     mockedApiClient.fetchHoldings.mockResolvedValue(
@@ -529,12 +562,15 @@ describe("<HoldingsRoute> — UR-14: onEnterPrice opens ManualPriceDialog for th
       }),
     );
     renderRoute();
-    await waitFor(() => expect(screen.getByTestId("holding-enter-price")).toBeInTheDocument());
+    // The action lives in the line's detail sheet, one press from the row.
+    fireEvent.click(await screen.findByTestId("holding-row-detail"));
 
     expect(screen.queryByTestId("manual-price-dialog")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("holding-enter-price"));
 
     expect(await screen.findByTestId("manual-price-dialog")).toBeVisible();
+    // The sheet gave way: two modals are never stacked.
+    expect(screen.queryByTestId("position-detail")).not.toBeInTheDocument();
     expect(screen.getByTestId("manual-price-instrument-identity")).toHaveTextContent(
       "Fonds Prudent Manuel",
     );

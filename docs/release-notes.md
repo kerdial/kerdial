@@ -6,6 +6,31 @@ from this file above the generated list of changes.
 
 ---
 
+## v0.5.3
+
+### « Positions » on a phone: compact lines and a detail sheet
+
+The phone layout of the Positions screen catches up with the desktop one.
+
+**A shorter summary.** The total value with the top-five concentration beside it, then four tiles two by
+two: today's move, the latent gain or loss, what the open lines have already realised, and the gross
+dividends they have paid.
+
+**Lines grouped by asset class, two rows of text each.** The same groups as on desktop — one card per
+class with its weight bar, its share and its value, heaviest first, cash last. A line states its name,
+weight and day's move on the left, its value and latent gain or loss on the right. The large cards are
+gone, so a screen shows several lines instead of one or two. The sort control now offers the same
+five keys as the desktop columns, and sorts inside each class.
+
+**A detail sheet that slides up.** Tap a line and its detail rises from the bottom of the screen: current
+price, quantity, average price, cost, value, weight, latent and realised result, dividends, and the
+actions — open the instrument, see its transactions, add a transaction, enter a price by hand when the
+instrument needs one. Close it with the cross or a tap outside; it slides back down. With "reduce motion" set, it appears and disappears without the slide.
+
+A single portfolio's own Positions tab keeps its cards.
+
+No manual step.
+
 ## v0.5.2
 
 ### « Positions », by asset class, with a detail panel

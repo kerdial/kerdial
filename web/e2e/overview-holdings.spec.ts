@@ -272,37 +272,21 @@ test.describe("holdings screen (AC25)", () => {
     const soldRow = rows.filter({ hasText: INSTRUMENT_ID });
     const neverSoldRow = rows.filter({ hasText: SETTLEMENT_INSTRUMENT_ID_2 });
 
-    if (isMobileProject) {
-      await expect(soldRow.getByTestId("holding-quantity")).toContainText("10");
-      await expect(soldRow.getByTestId("holding-pmp")).toContainText("100.00 USD");
-      await expect(soldRow.getByTestId("holding-current-price")).toContainText("110.00 USD");
-    }
     await expect(soldRow.getByTestId("holding-current-value")).toContainText("1 100.00 USD");
     await expect(soldRow.getByTestId("holding-unrealized-gain-loss")).toContainText("100.00 USD");
 
-    // UR-12 (AC126):
-    // realized gains is now secondary data, behind the row's own
-    // `<HoldingDetails>` expander — not rendered in the collapsed row at
-    // all (a native `<details>`'s non-`<summary>` content is not visible
-    // while collapsed, even though it is already present in the DOM).
-    await expect(soldRow.getByTestId("holding-realized-gains")).not.toBeVisible();
-
-    // AC144 (the AC126 refinement, 2026-08-17): the realized-gains *signal* must still be
-    // visible in the collapsed row, with **no interaction at all** — asserted
-    // here, before any click, in a real browser (not jsdom), the same
-    // discipline SLICE 1's `<details>`-visibility lesson requires. The
-    // itemised per-sale list (asserted `not.toBeVisible()` just above) stays
-    // hidden; only the compact indicator is visible collapsed.
     if (isMobileProject) {
-      const indicator = soldRow.getByTestId("holding-realized-gains-indicator");
-      await expect(indicator).toBeVisible();
-      // A positive realised result is a *plus-value* and says so — the label used
-      // to read "Gains réalisés" whatever the sign, so a loss read as a gain.
-      await expect(indicator).toContainText("Plus-value réalisée (1)");
-      await expect(indicator).toContainText("42.00 EUR");
-      await expect(indicator).toHaveAttribute("data-sign", "gain");
-      // A holding with no realized result shows no indicator at all.
-      await expect(neverSoldRow.getByTestId("holding-realized-gains-indicator")).toHaveCount(0);
+      // The phone row is two lines — weight, value, latent result. The
+      // realised result, like quantity and prices, is in the line's sheet.
+      await soldRow.getByTestId("holding-row-detail").click();
+      await expect(page.getByTestId("position-detail-quantity")).toContainText("10");
+      await expect(page.getByTestId("position-detail-pmp")).toContainText("100.00 USD");
+      await expect(page.getByTestId("position-detail-price")).toContainText("110.00 USD");
+      await expect(page.getByTestId("position-detail-realized")).toContainText("42.00 EUR");
+      await page.getByTestId("position-detail-close").click();
+      await expect(page.getByTestId("position-detail")).toHaveCount(0);
+      await neverSoldRow.getByTestId("holding-row-detail").click();
+      await expect(page.getByTestId("position-detail-realized")).toHaveText("—");
     } else {
       // On desktop the signal is a column of its own, under « Déjà réalisé ».
       await expect(soldRow.getByTestId("holding-realized")).toContainText("42.00 EUR");
@@ -315,11 +299,7 @@ test.describe("holdings screen (AC25)", () => {
       await expect(page.getByTestId("position-detail-price")).toContainText("110.00 USD");
     }
 
-    // AC25's conditional clause, at the screen: the row expander and the
-    // itemised per-sale list inside it are gone, so the compact indicator is
-    // now the whole realised-result surface on this screen. Asserted as an
-    // absence *paired* with the visible indicator above, so neither reads as a
-    // page that failed to render.
+    // The row expander and the itemised per-sale list are gone from this screen.
     await expect(soldRow.getByTestId("holding-details")).toHaveCount(0);
     await expect(soldRow.getByTestId("holding-realized-gains")).toHaveCount(0);
   });
