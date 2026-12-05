@@ -221,6 +221,67 @@
   flex-direction: column;
   gap: var(--space-4);
 }
+.pos-sheet-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+/* Two actions, side by side — a closed line has no third. */
+.pos-panel-actions-pair > :first-child {
+  grid-column: auto;
+}
+/* A realised result, tinted by its sign; the direction is also in words
+   beside or behind it (`closed-position-result-label`). */
+.closed-realized-total[data-sign="gain"],
+.closed-realized-total[data-sign="gain"] .k-figure-value {
+  color: var(--text-gain);
+}
+.closed-realized-total[data-sign="loss"],
+.closed-realized-total[data-sign="loss"] .k-figure-value {
+  color: var(--text-loss);
+}
+.pos-tiles.pos-tiles-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* The Répartition tab's classes on a phone: one row each under the bar. */
+.pos-classes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pos-class {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--row-height);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.pos-class:first-child {
+  border-top: 0;
+}
+.pos-class-name {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--size-body-s);
+  font-weight: var(--weight-semibold);
+  color: var(--text-strong);
+}
+.pos-class-name .pos-group-count {
+  font-size: var(--size-micro);
+  font-weight: var(--weight-regular);
+}
+.pos-class-figures {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 5.5rem;
+  white-space: nowrap;
+}
 /* The sheet rises from the bottom edge and leaves the way it came. Radix
    keeps the content mounted until the leaving animation ends; `--dur-base` is
    0 ms under reduced motion. Scoped to this sheet: the kit's other drawers
@@ -1100,6 +1161,16 @@ details[open] > .holdings-details-body {
   border-radius: var(--radius-md);
   overflow: hidden;
   background: var(--surface-sunken);
+}
+/* On a phone a tile is a button (it opens the line's sheet), not a link. */
+button.holdings-map-tile {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+/* The phone's box — `treemap-layout.ts`'s MAP_ASPECT_PORTRAIT, the same 4 / 5. */
+.holdings-map[data-aspect="portrait"] {
+  aspect-ratio: 4 / 5;
 }
 /* Tiles are inset by a hairline gap rather than separated by margins: a
    percent-positioned box cannot carry a margin without breaking the exact

@@ -6,6 +6,27 @@ from this file above the generated list of changes.
 
 ---
 
+## v0.5.4
+
+### « Clôturées » and « Répartition » on a phone
+
+The two other tabs of the Positions screen follow the open lines' phone layout.
+
+**« Clôturées ».** A summary first — what the closed lines realised in all, with its rate on the cost
+sold, then gains and losses side by side. Under it, one line per closed instrument on two rows of text:
+name, class and the day of its last sale; result and return. Tap a line and a sheet slides up with the
+cost sold, the native result, the currency part, the itemised sales and the two actions (open the
+instrument, see its transactions). The large cards are gone.
+
+**« Répartition ».** The map is drawn taller than wide, so a tile on a narrow screen is big enough to
+carry a name. Tapping a tile opens that line's detail sheet — the same one as on the open lines —
+instead of leaving for the instrument's screen; the sheet has the link to it. Under the bar, one row per
+asset class with its share, its value and its latent gain or loss.
+
+Desktop is unchanged.
+
+No manual step.
+
 ## v0.5.3
 
 ### « Positions » on a phone: compact lines and a detail sheet

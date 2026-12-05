@@ -35,6 +35,14 @@ import type { HeatTone } from "../lib/positions.js";
  */
 export interface HoldingsTreemapProps {
   readonly tiles: readonly HoldingsMapTile[];
+  /** The phone's taller box — the tiles must have been laid out in `MAP_ASPECT_PORTRAIT`. */
+  readonly portrait?: boolean;
+  /**
+   * When given, a tile is a button that hands its instrument to the caller
+   * (the phone opens the line's detail sheet) instead of a link to the
+   * instrument's screen.
+   */
+  readonly onSelect?: ((instrumentId: string) => void) | undefined;
 }
 
 /** The legend's ramp, loss → gain, with the muted "no measurable return" swatch last. */
@@ -61,7 +69,7 @@ function tileDescription(tile: HoldingsMapTile): string {
   return `${tile.displayName} — ${share}, ${tile.unrealizedPercentageText} ${HOLDINGS_COPY.mapUnrealizedSuffix}`;
 }
 
-export function HoldingsTreemap({ tiles }: HoldingsTreemapProps) {
+export function HoldingsTreemap({ tiles, portrait = false, onSelect }: HoldingsTreemapProps) {
   if (tiles.length === 0) {
     return (
       <p data-testid="holdings-map-empty" className="holdings-allocation-line">
@@ -75,40 +83,61 @@ export function HoldingsTreemap({ tiles }: HoldingsTreemapProps) {
       <div
         data-testid="holdings-map"
         className="holdings-map"
+        data-aspect={portrait ? "portrait" : undefined}
         role="group"
         aria-label={HOLDINGS_COPY.mapRegion}
       >
-        {tiles.map((tile) => (
-          <Link
-            key={tile.instrumentId}
-            to="/instruments/$instrumentId"
-            params={{ instrumentId: tile.instrumentId }}
-            data-testid="holdings-map-tile"
-            data-instrument-id={tile.instrumentId}
-            data-tone={tile.tone}
-            className="holdings-map-tile"
-            style={{
+        {tiles.map((tile) => {
+          const shared = {
+            "data-testid": "holdings-map-tile",
+            "data-instrument-id": tile.instrumentId,
+            "data-tone": tile.tone,
+            className: "holdings-map-tile",
+            style: {
               left: `${tile.x}%`,
               top: `${tile.y}%`,
               width: `${tile.width}%`,
               height: `${tile.height}%`,
-            }}
-            title={tileDescription(tile)}
-            aria-label={tileDescription(tile)}
-          >
-            {tile.showLabel && (
-              <>
-                <span className="holdings-map-name">{tile.displayName}</span>
-                <span className="holdings-map-share k-num">{tile.percentageText}</span>
-              </>
-            )}
-            {tile.showDetail && (
-              <span className="holdings-map-delta k-num">
-                {tile.unrealizedPercentageText ?? "—"}
-              </span>
-            )}
-          </Link>
-        ))}
+            },
+            title: tileDescription(tile),
+            "aria-label": tileDescription(tile),
+          };
+          const content = (
+            <>
+              {tile.showLabel && (
+                <>
+                  <span className="holdings-map-name">{tile.displayName}</span>
+                  <span className="holdings-map-share k-num">{tile.percentageText}</span>
+                </>
+              )}
+              {tile.showDetail && (
+                <span className="holdings-map-delta k-num">
+                  {tile.unrealizedPercentageText ?? "—"}
+                </span>
+              )}
+            </>
+          );
+          return onSelect === undefined ? (
+            <Link
+              key={tile.instrumentId}
+              to="/instruments/$instrumentId"
+              params={{ instrumentId: tile.instrumentId }}
+              {...shared}
+            >
+              {content}
+            </Link>
+          ) : (
+            <button
+              key={tile.instrumentId}
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => onSelect(tile.instrumentId)}
+              {...shared}
+            >
+              {content}
+            </button>
+          );
+        })}
       </div>
       <p className="holdings-map-legend" data-testid="holdings-map-legend">
         <span className="holdings-map-legend-label">{HOLDINGS_COPY.mapLegendLabel}</span>

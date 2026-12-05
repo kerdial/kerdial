@@ -12,6 +12,7 @@ import { Figure } from "../components/Figure.js";
 import { ClosedPositionsCardList } from "../components/ClosedPositionsCardList.js";
 import { ClosedPositionsTable } from "../components/ClosedPositionsTable.js";
 import { PositionDetailPanel, PositionDetailSheet } from "../components/PositionDetailPanel.js";
+import { PositionClassList } from "../components/PositionClassList.js";
 import { PositionsCompactList } from "../components/PositionsCompactList.js";
 import { PositionsTable } from "../components/PositionsTable.js";
 import { HoldingsTreemap } from "../components/HoldingsTreemap.js";
@@ -31,6 +32,7 @@ import {
 } from "../components/ui/index.js";
 import { resolveMinorUnit } from "../lib/currency-scale.js";
 import { buildHoldingsMap } from "../lib/holdings-map.js";
+import { MAP_ASPECT_PORTRAIT } from "../lib/treemap-layout.js";
 import { CASH_ROW_ID, allocationInputOf, drawnPercents, shownCash } from "../lib/cash-position.js";
 import {
   closedPositionsQueryOptions,
@@ -45,6 +47,7 @@ import {
   unrealizedGainLossPercentageText,
 } from "../lib/positions.js";
 import { toAutomatedFigure } from "../lib/synthetic-figure.js";
+import { PANEL_SLIDE_MS, useLingering } from "../hooks/use-lingering.js";
 import { DESKTOP_BREAKPOINT_QUERY, useMediaQuery } from "../hooks/use-media-query.js";
 import { useDividendsByInstrument } from "../hooks/use-dividends-by-instrument.js";
 import { AddTransactionEmptyAction } from "../components/AddTransactionEmptyAction.js";
@@ -194,29 +197,6 @@ function allocationSegments(allocation: AllocationResult): readonly AllocationSe
 const QUOTE_REFRESH_POLL_WINDOW_MS = 90_000;
 const QUOTE_REFRESH_POLL_INTERVAL_MS = 5_000;
 
-/**
- * How long a closed detail panel stays mounted so it can slide out — the
- * `--dur-base` the stylesheet animates it on. Under `prefers-reduced-motion`
- * the token is 0 ms and the panel is simply invisible for this long.
- */
-const PANEL_SLIDE_MS = 220;
-
-/** `value`, and for `ms` after it becomes `undefined`, the last value it had. */
-function useLingering<T>(value: T | undefined, ms: number): T | undefined {
-  const [shown, setShown] = useState(value);
-  useEffect(() => {
-    if (value !== undefined) {
-      setShown(value);
-      return undefined;
-    }
-    const timer = window.setTimeout(() => setShown(undefined), ms);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [value, ms]);
-  return value ?? shown;
-}
-
 /** A tile is tinted only by a figure that states a gain or a loss. */
 function toneOf(amount: string | undefined): "gain" | "loss" | undefined {
   const sign = deltaSign(amount);
@@ -339,8 +319,13 @@ export function HoldingsRoute() {
   // one apportionment, never two (AC127's rule, extended to the map).
   const mapTiles = useMemo(() => {
     if (data === undefined || allocation === undefined) return [];
-    return buildHoldingsMap({ holdings: data.holdings, allocation });
-  }, [data, allocation]);
+    // A phone's map is laid out taller than wide, so its tiles can carry a name.
+    return buildHoldingsMap({
+      holdings: data.holdings,
+      allocation,
+      aspect: isDesktop ? undefined : MAP_ASPECT_PORTRAIT,
+    });
+  }, [data, allocation, isDesktop]);
 
   const totalCostBasis = useMemo(() => {
     if (data === undefined) return undefined;
@@ -652,39 +637,13 @@ export function HoldingsRoute() {
                   </div>
                 </div>
               ) : (
-                <>
-                  <PositionsCompactList
-                    holdings={data.holdings}
-                    allocation={allocation}
-                    cash={cash}
-                    selectedId={selectedHolding?.instrumentId}
-                    onSelect={(holding) => setSelectedId(holding.instrumentId)}
-                  />
-                  {/* The sheet is a modal: an action that opens another dialog
-                      closes it first, so two are never stacked. */}
-                  {panelHolding !== undefined && (
-                    <PositionDetailSheet
-                      holding={panelHolding}
-                      percentageText={
-                        allocation.rows.find(
-                          (row) => row.instrumentId === panelHolding.instrumentId,
-                        )?.percentageText
-                      }
-                      dividends={dividends?.byInstrument.get(panelHolding.instrumentId)}
-                      dividendsCurrency={dividends?.currency}
-                      open={selectedHolding !== undefined}
-                      onClose={() => setSelectedId(undefined)}
-                      onAddTransaction={() => {
-                        setSelectedId(undefined);
-                        setAddTransactionOpen(true);
-                      }}
-                      onEnterPrice={(holding) => {
-                        setSelectedId(undefined);
-                        setManualPriceHolding(holding);
-                      }}
-                    />
-                  )}
-                </>
+                <PositionsCompactList
+                  holdings={data.holdings}
+                  allocation={allocation}
+                  cash={cash}
+                  selectedId={selectedHolding?.instrumentId}
+                  onSelect={(holding) => setSelectedId(holding.instrumentId)}
+                />
               )}
             </>
           )}
@@ -761,16 +720,28 @@ export function HoldingsRoute() {
                       the bar shows how the weight splits by asset class,
                       and both are the one apportionment `allocation.ts`
                       computed. */}
-                  <HoldingsTreemap tiles={mapTiles} />
+                  <HoldingsTreemap
+                    tiles={mapTiles}
+                    portrait={!isDesktop}
+                    onSelect={isDesktop ? undefined : setSelectedId}
+                  />
                   <AllocationBar
                     segments={allocationSegments(allocation)}
                     label={HOLDINGS_COPY.allocationByKind}
                     height={12}
                   />
-                  <KindSubtotals
-                    subtotals={allocation.kindSubtotals}
-                    testIdPrefix="holdings-summary"
-                  />
+                  {isDesktop ? (
+                    <KindSubtotals
+                      subtotals={allocation.kindSubtotals}
+                      testIdPrefix="holdings-summary"
+                    />
+                  ) : (
+                    <PositionClassList
+                      holdings={data.holdings}
+                      allocation={allocation}
+                      cash={cash}
+                    />
+                  )}
                 </>
               ) : (
                 /* `allocation.ts` suppresses the roll-up whenever the claim
@@ -788,6 +759,31 @@ export function HoldingsRoute() {
             </div>
           </Card>
         )}
+
+      {/* The phone's detail sheet, for a line pressed in the list or a tile
+          pressed on the map. It is a modal: an action that opens another dialog
+          closes it first, so two are never stacked. */}
+      {!isDesktop && allocation !== undefined && panelHolding !== undefined && (
+        <PositionDetailSheet
+          holding={panelHolding}
+          percentageText={
+            allocation.rows.find((row) => row.instrumentId === panelHolding.instrumentId)
+              ?.percentageText
+          }
+          dividends={dividends?.byInstrument.get(panelHolding.instrumentId)}
+          dividendsCurrency={dividends?.currency}
+          open={selectedHolding !== undefined}
+          onClose={() => setSelectedId(undefined)}
+          onAddTransaction={() => {
+            setSelectedId(undefined);
+            setAddTransactionOpen(true);
+          }}
+          onEnterPrice={(holding) => {
+            setSelectedId(undefined);
+            setManualPriceHolding(holding);
+          }}
+        />
+      )}
 
       <ManualPriceDialog
         open={manualPriceHolding !== undefined}

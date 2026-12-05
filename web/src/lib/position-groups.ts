@@ -37,6 +37,11 @@ export interface PositionGroup {
   readonly barPercent: number | undefined;
   /** The sum of the rows' values, with their currency — `undefined` when the rows do not share one. */
   readonly value: { readonly amount: string; readonly currency: string } | undefined;
+  /**
+   * The sum of the rows' latent results — `undefined` for a group with no
+   * instrument in it (the cash) or whose rows do not share a currency.
+   */
+  readonly unrealized: { readonly amount: string; readonly currency: string } | undefined;
 }
 
 export type PositionListItem =
@@ -72,6 +77,13 @@ function groupOf(
   const currency = values[0]?.currency;
   const sameCurrency = currency !== undefined && values.every((v) => v.currency === currency);
 
+  const latent = rows.flatMap((row) =>
+    row.type === "holding" ? [row.holding.unrealizedGainLoss] : [],
+  );
+  const latentCurrency = latent[0]?.currency;
+  const sameLatentCurrency =
+    latentCurrency !== undefined && latent.every((v) => v.currency === latentCurrency);
+
   return {
     units,
     group: {
@@ -81,6 +93,12 @@ function groupOf(
       barPercent: units === undefined ? undefined : drawnPercents([units])[0],
       value: sameCurrency
         ? { amount: sumDecimalAmounts(values.map((v) => v.amount)).toString(), currency }
+        : undefined,
+      unrealized: sameLatentCurrency
+        ? {
+            amount: sumDecimalAmounts(latent.map((v) => v.amount)).toString(),
+            currency: latentCurrency,
+          }
         : undefined,
     },
   };
