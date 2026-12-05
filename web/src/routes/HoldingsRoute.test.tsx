@@ -367,6 +367,7 @@ describe("<HoldingsRoute> — summary strip", () => {
   });
 
   it("kind exposure moved behind the Répartition tab, still from that same one allocation", async () => {
+    stubMatchMedia(true);
     mockedApiClient.fetchHoldings.mockResolvedValue(holdingsResponse());
     renderRoute();
     await waitFor(() => expect(screen.getByTestId("holdings-summary")).toBeInTheDocument());
@@ -383,6 +384,7 @@ describe("<HoldingsRoute> — summary strip", () => {
   });
 
   it("the tab leads with the map — one tile per position, sized and coloured from that same allocation", async () => {
+    stubMatchMedia(true);
     mockedApiClient.fetchHoldings.mockResolvedValue(holdingsResponse());
     renderRoute();
     await waitFor(() => expect(screen.getByTestId("holdings-summary")).toBeInTheDocument());
@@ -524,6 +526,38 @@ describe("<HoldingsRoute> — phone: two-line rows by class, and the detail shee
 
     fireEvent.click(screen.getByTestId("position-detail-close"));
     await waitFor(() => expect(screen.queryByTestId("position-detail")).not.toBeInTheDocument());
+  });
+});
+
+describe("<HoldingsRoute> — phone: the Répartition tab", () => {
+  beforeEach(() => {
+    stubMatchMedia(false);
+  });
+
+  it("draws the map taller than wide, opens a pressed tile's sheet, and lists the classes with value and latent result", async () => {
+    mockedApiClient.fetchHoldings.mockResolvedValue(holdingsResponse());
+    renderRoute();
+    await waitFor(() => expect(screen.getByTestId("holdings-summary")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("tab", { name: /Répartition/ }));
+
+    expect(screen.getByTestId("holdings-map")).toHaveAttribute("data-aspect", "portrait");
+    const tile = screen.getByTestId("holdings-map-tile");
+    // A button, not a link: it opens the line's sheet in place.
+    expect(tile.tagName).toBe("BUTTON");
+    expect(tile.style.width).toBe("100%");
+    expect(tile.style.height).toBe("100%");
+
+    const row = screen.getByTestId("positions-class-row");
+    expect(row).toHaveAttribute("data-kind", "SHARE");
+    expect(row).toHaveTextContent("100.00%");
+    expect(row).toHaveTextContent("1 100.00 USD");
+    expect(screen.getByTestId("positions-class-unrealized")).toHaveTextContent("100.00 USD");
+    expect(screen.queryByTestId("holdings-summary-kind-subtotals")).not.toBeInTheDocument();
+
+    fireEvent.click(tile);
+    expect(screen.getByTestId("position-detail")).toHaveAttribute("role", "dialog");
+    expect(screen.getByTestId("position-detail-quantity")).toHaveTextContent("10");
+    expect(mockedAllocation.computeAllocation).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -104,8 +104,12 @@ test.describe("closed positions tab (UR-41/UR-42/UR-43, CP-6)", () => {
     // plus `portfolioId` rendered as a name since `HoldingsRoute` always
     // supplies `portfolioNameById` on this, the tenant-wide, route) — no
     // eighth field invented for the list.
-    await gainRow.getByTestId("closed-position-sale-lots-toggle").click();
-    const lot = gainRow.getByTestId("closed-position-sale-lot");
+    // On the phone the list is in the line's sheet, one press from its row.
+    if (isMobileProject) await gainRow.getByTestId("closed-position-row-detail").click();
+    else await gainRow.getByTestId("closed-position-sale-lots-toggle").click();
+    const lot = (
+      isMobileProject ? page.getByTestId("closed-position-detail") : gainRow
+    ).getByTestId("closed-position-sale-lot");
     await expect(lot).toHaveCount(1);
     await expect(lot.getByTestId("closed-lot-trade-date")).toContainText("2026-03-01");
     await expect(lot.getByTestId("closed-lot-quantity-sold")).toBeVisible();

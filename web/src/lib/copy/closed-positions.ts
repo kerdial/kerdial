@@ -54,6 +54,16 @@ export type ClosedPositionsCopyKey =
   | "openTransactions"
   | "countOne"
   | "countMany"
+  // --- the phone list: its summary, its row and its sheet
+  | "summaryRate"
+  | "summaryGains"
+  | "summaryLosses"
+  | "summaryLinesOne"
+  | "summaryLinesMany"
+  | "closedOn"
+  | "rowDetail"
+  | "detailClose"
+  | "saleLotsTitle"
   // --- the sale-lot disclosure
   | "saleLotsShow"
   | "saleLotsHide"
@@ -107,6 +117,16 @@ export const CLOSED_POSITIONS_COPY = {
    */
   countOne: "{count} position clôturée",
   countMany: "{count} positions clôturées",
+
+  summaryRate: "du coût cédé",
+  summaryGains: "Plus-values",
+  summaryLosses: "Moins-values",
+  summaryLinesOne: "{count} ligne",
+  summaryLinesMany: "{count} lignes",
+  closedOn: "clôturée le {date}",
+  rowDetail: "Détail de {name}",
+  detailClose: "Fermer le détail",
+  saleLotsTitle: "Cessions",
 
   saleLotsShow: "Voir le détail des cessions",
   saleLotsHide: "Masquer le détail des cessions",

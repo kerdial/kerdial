@@ -38,8 +38,24 @@
  */
 
 /** The map's aspect ratio, shared with `holdings.css`'s `.holdings-map`. */
-export const MAP_ASPECT_WIDTH = 16;
-export const MAP_ASPECT_HEIGHT = 9;
+const MAP_ASPECT_WIDTH = 16;
+const MAP_ASPECT_HEIGHT = 9;
+
+/** The box a map is laid out in. Its CSS box must have the same ratio. */
+export interface MapAspect {
+  readonly width: number;
+  readonly height: number;
+}
+const MAP_ASPECT_LANDSCAPE: MapAspect = {
+  width: MAP_ASPECT_WIDTH,
+  height: MAP_ASPECT_HEIGHT,
+};
+/**
+ * A phone's map: taller than wide, so a tile on a narrow screen is still wide
+ * enough to carry a name. `.holdings-map[data-aspect="portrait"]` states the
+ * same 4 / 5.
+ */
+export const MAP_ASPECT_PORTRAIT: MapAspect = { width: 4, height: 5 };
 
 export interface TreemapItem {
   readonly key: string;
@@ -143,21 +159,24 @@ function placeRow(
  * total order `allocation.ts` uses for its residual units, so the map is
  * deterministic for a given input rather than dependent on input order.
  */
-export function squarifiedTreemap(items: readonly TreemapItem[]): readonly TreemapRect[] {
+export function squarifiedTreemap(
+  items: readonly TreemapItem[],
+  aspect: MapAspect = MAP_ASPECT_LANDSCAPE,
+): readonly TreemapRect[] {
   const usable = items
     .filter((item) => Number.isFinite(item.weight) && item.weight > 0)
     .sort((left, right) => right.weight - left.weight || (left.key < right.key ? -1 : 1));
   if (usable.length === 0) return [];
 
   const total = usable.reduce((acc, item) => acc + item.weight, 0);
-  const boxArea = MAP_ASPECT_WIDTH * MAP_ASPECT_HEIGHT;
+  const boxArea = aspect.width * aspect.height;
   const areas: readonly AreaItem[] = usable.map((item) => ({
     key: item.key,
     area: (item.weight / total) * boxArea,
   }));
 
   const rects: TreemapRect[] = [];
-  let free: FreeRect = { x: 0, y: 0, width: MAP_ASPECT_WIDTH, height: MAP_ASPECT_HEIGHT };
+  let free: FreeRect = { x: 0, y: 0, width: aspect.width, height: aspect.height };
   let row: AreaItem[] = [];
 
   for (const item of areas) {
@@ -180,9 +199,9 @@ export function squarifiedTreemap(items: readonly TreemapItem[]): readonly Treem
   // had to happen in the real aspect ratio first.
   return rects.map((rect) => ({
     key: rect.key,
-    x: (rect.x / MAP_ASPECT_WIDTH) * 100,
-    y: (rect.y / MAP_ASPECT_HEIGHT) * 100,
-    width: (rect.width / MAP_ASPECT_WIDTH) * 100,
-    height: (rect.height / MAP_ASPECT_HEIGHT) * 100,
+    x: (rect.x / aspect.width) * 100,
+    y: (rect.y / aspect.height) * 100,
+    width: (rect.width / aspect.width) * 100,
+    height: (rect.height / aspect.height) * 100,
   }));
 }

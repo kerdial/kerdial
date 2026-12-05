@@ -74,6 +74,7 @@ export type HoldingsCopyKey =
   | "groupLinesOne"
   | "groupLinesMany"
   | "rowDetail"
+  | "classList"
   | "detailPanel"
   | "detailClose"
   | "detailCurrentPrice"
@@ -170,6 +171,7 @@ export const HOLDINGS_COPY = {
   groupLinesOne: "{count} ligne",
   groupLinesMany: "{count} lignes",
   rowDetail: "Détail de {name}",
+  classList: "Par classe d'actif",
   detailPanel: "Détail de la position",
   detailClose: "Fermer le détail",
   detailCurrentPrice: "Prix actuel",

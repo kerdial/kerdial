@@ -5,7 +5,7 @@ import {
   unrealizedGainLossTone,
   type HeatTone,
 } from "./positions.js";
-import { squarifiedTreemap, type TreemapRect } from "./treemap-layout.js";
+import { squarifiedTreemap, type MapAspect, type TreemapRect } from "./treemap-layout.js";
 
 /**
  * `holdings-map.ts` — the Répartition map's tiles: geometry from
@@ -82,11 +82,14 @@ export interface HoldingsMapInput {
   readonly holdings: readonly HoldingsMapHolding[];
   /** Computed once per render pass by the route (AC127) and handed down — never computed here. */
   readonly allocation: AllocationResult;
+  /** The box the map is drawn in; the wide one unless stated. */
+  readonly aspect?: MapAspect | undefined;
 }
 
 export function buildHoldingsMap({
   holdings,
   allocation,
+  aspect,
 }: HoldingsMapInput): readonly HoldingsMapTile[] {
   const holdingById = new Map(holdings.map((holding) => [holding.instrumentId, holding]));
 
@@ -109,6 +112,7 @@ export function buildHoldingsMap({
 
   return squarifiedTreemap(
     weighted.map((entry) => ({ key: entry.key, weight: entry.weight })),
+    aspect,
   ).flatMap((rect) => {
     const entry = byKey.get(rect.key);
     if (entry === undefined) return [];
