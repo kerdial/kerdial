@@ -60,12 +60,13 @@ import { Badge, DeltaValue, deltaSign, GlossaryHint, SortableHeader } from "./ui
  */
 
 /**
- * The sortable columns, in render order. The keys and the comparator are
+ * The sortable columns, in render order — also the phone list's sort choices
+ * (`PositionsCompactList.tsx`). The keys and the comparator are
  * `holding-sort.ts`'s — the model the dense table and the cards share — and
  * only the labels are this table's own: its columns are narrower, and « Var.
  * jour » or « Alloc. » beside a help glyph did not fit their headers.
  */
-const SORTABLE_COLUMNS: readonly {
+export const POSITION_SORT_COLUMNS: readonly {
   readonly key: HoldingSortKey;
   readonly label: string;
   readonly numeric: boolean;
@@ -96,7 +97,7 @@ export interface PositionsTableProps {
   readonly onSelect: (holding: HoldingResponse) => void;
 }
 
-function GroupHeader({ group }: { readonly group: PositionGroup }) {
+export function PositionGroupHeader({ group }: { readonly group: PositionGroup }) {
   return (
     <div className="pos-group-head" data-testid="positions-group" data-kind={group.kind}>
       <span
@@ -209,7 +210,7 @@ export function PositionsTable({
   return (
     <div data-testid="holdings-table" className="pos-table">
       <div role="row" data-testid="holdings-table-header" className="pos-grid pos-head">
-        {SORTABLE_COLUMNS.map((column) => (
+        {POSITION_SORT_COLUMNS.map((column) => (
           <span
             key={column.key}
             role="columnheader"
@@ -256,7 +257,7 @@ export function PositionsTable({
                   data-first={item.first ? "true" : undefined}
                   style={style}
                 >
-                  <GroupHeader group={item.group} />
+                  <PositionGroupHeader group={item.group} />
                 </div>
               );
             }

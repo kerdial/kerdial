@@ -84,14 +84,169 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+/* A phone: four tiles two by two, and the concentration — a fact about the
+   whole, not a fifth result — steps out of the grid to sit beside the total. */
 @media (max-width: 640px) {
+  .pos-hero {
+    position: relative;
+    gap: var(--space-4);
+  }
+  .pos-hero-figure {
+    font: var(--text-title-l);
+  }
   .pos-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+  .pos-tile {
+    gap: var(--space-1);
+    padding: var(--space-3);
+  }
+  .pos-tile-big {
+    font: var(--text-title-s);
+  }
+  .pos-tile-sub {
+    font-size: var(--size-micro);
+  }
+  /* The amount invested is in every line's sheet; the tile keeps the rate. */
+  .pos-tile-invested {
+    display: none;
+  }
+  .pos-tile-concentration {
+    position: absolute;
+    top: 0;
+    right: 0;
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--space-2);
+    padding: 0;
+    background: none;
+  }
+  .pos-tile-concentration .pos-tile-big {
+    font: var(--text-body-s);
+    font-weight: var(--weight-bold);
+  }
+  .pos-tile-concentration .pos-tile-sub {
+    display: none;
   }
 }
-@media (max-width: 399px) {
-  .pos-tiles {
-    grid-template-columns: minmax(0, 1fr);
+
+/* ──────────────────────  the phone list and its sheet  ──────────────────── */
+
+.pos-mlist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.pos-mgroup {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-card);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+}
+.pos-mgroup .pos-group-head {
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: 0;
+}
+.pos-mgroup .pos-group-value {
+  font-size: var(--size-body-s);
+  white-space: nowrap;
+}
+.pos-mrows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pos-mrow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--row-height);
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.pos-mrow-button {
+  cursor: pointer;
+}
+.pos-mrow-button:active,
+.pos-mrow-button[data-selected] {
+  background: var(--surface-brand-soft);
+}
+.pos-mrow-button:focus-visible {
+  outline: 2px solid var(--border-brand);
+  outline-offset: -2px;
+}
+.pos-mrow-identity {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pos-mrow-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--size-micro);
+  color: var(--text-muted);
+}
+.pos-mrow-figures {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  white-space: nowrap;
+}
+.pos-mrow-value {
+  font-size: var(--size-body-s);
+  font-weight: var(--weight-bold);
+  color: var(--text-strong);
+}
+.pos-mrow-pl {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--size-micro);
+}
+.pos-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+/* The sheet rises from the bottom edge and leaves the way it came. Radix
+   keeps the content mounted until the leaving animation ends; `--dur-base` is
+   0 ms under reduced motion. Scoped to this sheet: the kit's other drawers
+   keep their own entrance. */
+@media (max-width: 640px) {
+  .k-dialog-drawer:has(.pos-sheet) {
+    animation: pos-sheet-in var(--dur-base) var(--ease-out) both;
+  }
+  .k-dialog-drawer:has(.pos-sheet)[data-state="closed"] {
+    animation: pos-sheet-out var(--dur-base) var(--ease-in-out) both;
+  }
+}
+@keyframes pos-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes pos-sheet-out {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translateY(100%);
   }
 }
 

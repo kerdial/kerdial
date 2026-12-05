@@ -11,8 +11,8 @@ import type { HoldingResponse } from "../lib/api-client.js";
 import { Figure } from "../components/Figure.js";
 import { ClosedPositionsCardList } from "../components/ClosedPositionsCardList.js";
 import { ClosedPositionsTable } from "../components/ClosedPositionsTable.js";
-import { HoldingsCardList } from "../components/HoldingsCardList.js";
-import { PositionDetailPanel } from "../components/PositionDetailPanel.js";
+import { PositionDetailPanel, PositionDetailSheet } from "../components/PositionDetailPanel.js";
+import { PositionsCompactList } from "../components/PositionsCompactList.js";
 import { PositionsTable } from "../components/PositionsTable.js";
 import { HoldingsTreemap } from "../components/HoldingsTreemap.js";
 import { KindSubtotals } from "../components/KindSubtotals.js";
@@ -266,7 +266,7 @@ export function HoldingsRoute() {
   const [addTransactionOpen, setAddTransactionOpen] = useState(false);
   const [tab, setTab] = useState<HoldingsTab>(TAB_POSITIONS);
   const [refreshNotice, setRefreshNotice] = useState<string | undefined>(undefined);
-  // The line whose detail panel is open beside the table (desktop only).
+  // The line whose detail is open: a panel beside the table, a sheet on a phone.
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
 
   // CP-6 — see this file's header for the concurrency measurement behind
@@ -558,7 +558,7 @@ export function HoldingsRoute() {
                             />
                           )}
                         </span>{" "}
-                        <span data-testid="holdings-total-cost-basis">
+                        <span className="pos-tile-invested" data-testid="holdings-total-cost-basis">
                           {investedPrefix}
                           <Figure
                             value={toAutomatedFigure(
@@ -593,7 +593,10 @@ export function HoldingsRoute() {
 
                     {/* The tile ranks instruments, never the « Liquidités »
                         row (C-13) — see this file's header. */}
-                    <div className="pos-tile" data-testid="holdings-top-concentration">
+                    <div
+                      className="pos-tile pos-tile-concentration"
+                      data-testid="holdings-top-concentration"
+                    >
                       <span className="micro-label">{HOLDINGS_COPY.concentration}</span>
                       <span className="pos-tile-big k-num">
                         {topConcentration(
@@ -649,13 +652,39 @@ export function HoldingsRoute() {
                   </div>
                 </div>
               ) : (
-                <HoldingsCardList
-                  holdings={data.holdings}
-                  allocation={allocation}
-                  cash={cash}
-                  onEnterPrice={setManualPriceHolding}
-                  dividends={dividends}
-                />
+                <>
+                  <PositionsCompactList
+                    holdings={data.holdings}
+                    allocation={allocation}
+                    cash={cash}
+                    selectedId={selectedHolding?.instrumentId}
+                    onSelect={(holding) => setSelectedId(holding.instrumentId)}
+                  />
+                  {/* The sheet is a modal: an action that opens another dialog
+                      closes it first, so two are never stacked. */}
+                  {panelHolding !== undefined && (
+                    <PositionDetailSheet
+                      holding={panelHolding}
+                      percentageText={
+                        allocation.rows.find(
+                          (row) => row.instrumentId === panelHolding.instrumentId,
+                        )?.percentageText
+                      }
+                      dividends={dividends?.byInstrument.get(panelHolding.instrumentId)}
+                      dividendsCurrency={dividends?.currency}
+                      open={selectedHolding !== undefined}
+                      onClose={() => setSelectedId(undefined)}
+                      onAddTransaction={() => {
+                        setSelectedId(undefined);
+                        setAddTransactionOpen(true);
+                      }}
+                      onEnterPrice={(holding) => {
+                        setSelectedId(undefined);
+                        setManualPriceHolding(holding);
+                      }}
+                    />
+                  )}
+                </>
               )}
             </>
           )}

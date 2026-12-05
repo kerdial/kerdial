@@ -13,7 +13,15 @@ import {
 import { toAutomatedFigure } from "../lib/synthetic-figure.js";
 import { Figure } from "./Figure.js";
 import { InstrumentIconTile } from "./InstrumentIconTile.js";
-import { Button, DeltaValue, deltaSign, GlossaryHint, Icon, IconButton } from "./ui/index.js";
+import {
+  Button,
+  DeltaValue,
+  deltaSign,
+  Dialog,
+  GlossaryHint,
+  Icon,
+  IconButton,
+} from "./ui/index.js";
 
 /**
  * `PositionDetailPanel.tsx` — one open line, in full, beside the Positions
@@ -24,6 +32,11 @@ import { Button, DeltaValue, deltaSign, GlossaryHint, Icon, IconButton } from ".
  * when a line is opened, so the panel is instant and the screen's request set
  * does not grow with it. The price history stays on the instrument's own
  * screen, one press away.
+ *
+ * On a phone the same content rises from the bottom of the screen instead
+ * (`PositionDetailSheet`, the kit's drawer — a modal, so it owns focus, the
+ * scrim and Escape); beside the table it is an `<aside>` that leaves the list
+ * usable.
  *
  * The slide in and out is the route's (`HoldingsRoute.tsx` keeps the panel
  * mounted while it leaves, and tells it so through `closing`); the motion
@@ -47,16 +60,31 @@ export interface PositionDetailPanelProps {
 
 const TILE_LETTERS = 3;
 
-export function PositionDetailPanel({
+function identityOf(holding: HoldingResponse): string {
+  return [holding.symbol, assetClassLabel(holding.kind), holding.currency]
+    .filter((part): part is string => part !== null)
+    .join(" · ");
+}
+
+type PositionDetailBodyProps = Pick<
+  PositionDetailPanelProps,
+  | "holding"
+  | "percentageText"
+  | "dividends"
+  | "dividendsCurrency"
+  | "onAddTransaction"
+  | "onEnterPrice"
+>;
+
+/** The price, the facts and the actions — what the panel and the sheet share. */
+function PositionDetailBody({
   holding,
   percentageText,
   dividends,
   dividendsCurrency,
-  closing,
-  onClose,
   onAddTransaction,
   onEnterPrice,
-}: PositionDetailPanelProps) {
+}: PositionDetailBodyProps) {
   const dayPercentText = dayChangePercentageText(holding.dayChangePercent);
   const daySign = holding.dayChange === undefined ? undefined : deltaSign(holding.dayChange.amount);
   const unrealizedPercentText = unrealizedGainLossPercentageText(
@@ -68,40 +96,9 @@ export function PositionDetailPanel({
     dividends !== undefined && dividends.paymentCount > 0 && dividendsCurrency !== undefined
       ? dividends
       : undefined;
-  const identity = [holding.symbol, assetClassLabel(holding.kind), holding.currency]
-    .filter((part): part is string => part !== null)
-    .join(" · ");
 
   return (
-    <aside
-      className="k-card k-card-default pos-panel"
-      data-testid="position-detail"
-      data-state={closing ? "closing" : "open"}
-      aria-label={HOLDINGS_COPY.detailPanel}
-      inert={closing}
-    >
-      <header className="pos-panel-head">
-        <span className="holdings-asset">
-          <InstrumentIconTile instrumentId={holding.instrumentId} hasIcon={holding.hasIcon}>
-            <span className="holdings-asset-tile k-mono" aria-hidden="true">
-              {(holding.symbol ?? holding.displayName).slice(0, TILE_LETTERS)}
-            </span>
-          </InstrumentIconTile>
-          <span className="holdings-asset-identity">
-            <h2 className="pos-panel-name" data-testid="position-detail-name">
-              {holding.displayName}
-            </h2>
-            <span className="holdings-asset-sub">{identity}</span>
-          </span>
-        </span>
-        <IconButton
-          icon="x"
-          label={HOLDINGS_COPY.detailClose}
-          data-testid="position-detail-close"
-          onClick={onClose}
-        />
-      </header>
-
+    <>
       <div className="pos-panel-price">
         <span className="micro-label">{HOLDINGS_COPY.detailCurrentPrice}</span>
         <span className="pos-panel-price-line">
@@ -250,6 +247,66 @@ export function PositionDetailPanel({
           </Button>
         )}
       </div>
+    </>
+  );
+}
+
+export function PositionDetailPanel({ closing, onClose, ...body }: PositionDetailPanelProps) {
+  const { holding } = body;
+  return (
+    <aside
+      className="k-card k-card-default pos-panel"
+      data-testid="position-detail"
+      data-state={closing ? "closing" : "open"}
+      aria-label={HOLDINGS_COPY.detailPanel}
+      inert={closing}
+    >
+      <header className="pos-panel-head">
+        <span className="holdings-asset">
+          <InstrumentIconTile instrumentId={holding.instrumentId} hasIcon={holding.hasIcon}>
+            <span className="holdings-asset-tile k-mono" aria-hidden="true">
+              {(holding.symbol ?? holding.displayName).slice(0, TILE_LETTERS)}
+            </span>
+          </InstrumentIconTile>
+          <span className="holdings-asset-identity">
+            <h2 className="pos-panel-name" data-testid="position-detail-name">
+              {holding.displayName}
+            </h2>
+            <span className="holdings-asset-sub">{identityOf(holding)}</span>
+          </span>
+        </span>
+        <IconButton
+          icon="x"
+          label={HOLDINGS_COPY.detailClose}
+          data-testid="position-detail-close"
+          onClick={onClose}
+        />
+      </header>
+
+      <PositionDetailBody {...body} />
     </aside>
+  );
+}
+
+export interface PositionDetailSheetProps extends Omit<PositionDetailPanelProps, "closing"> {
+  /** `false` while the sheet slides away — the line is kept so its content does not blank. */
+  readonly open: boolean;
+}
+
+export function PositionDetailSheet({ open, onClose, ...body }: PositionDetailSheetProps) {
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      variant="drawer"
+      title={body.holding.displayName}
+      description={identityOf(body.holding)}
+      closeLabel={HOLDINGS_COPY.detailClose}
+      testId="position-detail"
+    >
+      <div className="pos-sheet">
+        <PositionDetailBody {...body} />
+      </div>
+    </Dialog>
   );
 }
