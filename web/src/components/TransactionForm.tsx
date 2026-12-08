@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import {
   Controller,
   useForm,
@@ -45,7 +45,7 @@ import {
 } from "../lib/transaction-form-layout.js";
 import { TransactionMoreOptions } from "./TransactionMoreOptions.js";
 import { InstrumentPicker } from "./InstrumentPicker.js";
-import { TransactionPreviewBlock } from "./TransactionPreviewBlock.js";
+import { TransactionPreviewBlock, TransactionTotalLine } from "./TransactionPreviewBlock.js";
 import { RateChips } from "./RateChips.js";
 import { RATE_PRESET_COPY } from "../lib/copy/rate-presets.js";
 import {
@@ -468,6 +468,11 @@ export function TransactionForm({ onSubmitted, onCancel }: TransactionFormProps)
   const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
   // AC-538: the field to focus once a failed submit has opened the expander.
   const [pendingFocus, setPendingFocus] = useState<keyof TransactionFormValues | null>(null);
+  // « Enregistrer et saisir une autre »: which button submitted, read once the
+  // write has landed. A ref, not state — it must not re-render the form, and
+  // it is set in the same event that starts the submit.
+  const addAnotherRef = useRef(false);
+  const [addedAnother, setAddedAnother] = useState(false);
 
   const {
     register,
@@ -476,6 +481,7 @@ export function TransactionForm({ onSubmitted, onCancel }: TransactionFormProps)
     control,
     reset,
     setValue,
+    getValues,
     setFocus,
     formState: { errors, isSubmitting },
   } = useForm<TransactionFormValues>({
@@ -528,8 +534,24 @@ export function TransactionForm({ onSubmitted, onCancel }: TransactionFormProps)
         setCalcEpochNotVerified(true);
         return;
       }
-      reset(defaultTransactionFormValues());
       setMarketValueEdited(false);
+      if (addAnotherRef.current) {
+        // The next entry of a statement being keyed in: same kind, same
+        // portfolio and account, same day — everything else starts empty.
+        const previous = getValues();
+        reset({
+          ...defaultTransactionFormValues(),
+          kind: previous.kind,
+          portfolioId: previous.portfolioId,
+          tradeDate: previous.tradeDate,
+          currency: previous.currency,
+          cashAccountId: previous.cashAccountId,
+        });
+        setChipMarks({});
+        setAddedAnother(true);
+        return;
+      }
+      reset(defaultTransactionFormValues());
       onSubmitted();
     },
   });
@@ -780,33 +802,6 @@ export function TransactionForm({ onSubmitted, onCancel }: TransactionFormProps)
     );
   };
 
-  const onValid = (values: TransactionFormValues) => {
-    mutation.mutate(buildTransactionRequestPayload(values));
-  };
-
-  /**
-   * FR-647 (b), AC-538: a failed submit whose errors include a field inside
-   * the collapsed expander opens it and focuses the first such field. Only when
-   * no essential field failed — a visible error outranks a hidden one, and RHF's
-   * own `shouldFocusError` already focuses that. RHF cannot do this half: it
-   * focuses while the field is still inside a closed `<details>`, where a
-   * browser refuses focus, so the focus is deferred to after the open commits.
-   */
-  const onInvalid = (invalid: FieldErrors<TransactionFormValues>) => {
-    const hidden = MORE_OPTIONS_FIELDS[kind];
-    const erroredKeys = Object.keys(invalid) as (keyof TransactionFormValues)[];
-    const firstHidden = hidden.find((field) => invalid[field] !== undefined);
-    if (firstHidden === undefined) return;
-    if (erroredKeys.some((field) => !hidden.includes(field))) return;
-    setMoreOptionsOpen(true);
-    setPendingFocus(firstHidden);
-  };
-  useEffect(() => {
-    if (pendingFocus === null || !moreOptionsOpen) return;
-    setFocus(pendingFocus);
-    setPendingFocus(null);
-  }, [pendingFocus, moreOptionsOpen, setFocus]);
-
   const showsCostComponents = showsCostComponentsFor(kind);
   const showsInstrumentField =
     kind === "BUY" ||
@@ -838,11 +833,50 @@ export function TransactionForm({ onSubmitted, onCancel }: TransactionFormProps)
       kind === "INTEREST" ||
       kind === "FEE");
 
-  // FR-647 (a) / FR-648 / AC-537: the settlement block's appearance opens the
-  // expander. It never closes it — closing is the user's.
+  // The exchange fields are essentials whenever an exchange is actually
+  // involved — the trade is in another currency than the base, or the account
+  // is in another currency than the trade — and stay under « Plus d'options »
+  // otherwise, where an optional rate to the base is all they are.
+  const foreignCurrency = currency.trim() !== "" && currency.trim() !== BASE_CURRENCY;
+  const showsFxRateField = kind !== "CURRENCY_EXCHANGE" && !(kind === "BUY" && settlementEnabled);
+  const fxInEssentials = showsSettlementFields || (foreignCurrency && showsFxRateField);
+
+  const onValid = (values: TransactionFormValues) => {
+    setAddedAnother(false);
+    mutation.mutate(buildTransactionRequestPayload(values));
+  };
+
+  /**
+   * FR-647 (b), AC-538: a failed submit whose errors include a field inside
+   * the collapsed expander opens it and focuses the first such field. Only when
+   * no essential field failed — a visible error outranks a hidden one, and RHF's
+   * own `shouldFocusError` already focuses that. RHF cannot do this half: it
+   * focuses while the field is still inside a closed `<details>`, where a
+   * browser refuses focus, so the focus is deferred to after the open commits.
+   */
+  const onInvalid = (invalid: FieldErrors<TransactionFormValues>) => {
+    // The exchange fields are out of the expander while the currency differs.
+    const hidden = MORE_OPTIONS_FIELDS[kind].filter(
+      (field) => !(fxInEssentials && (field === "cashAmount" || field === "fxRateUserInput")),
+    );
+    const erroredKeys = Object.keys(invalid) as (keyof TransactionFormValues)[];
+    const firstHidden = hidden.find((field) => invalid[field] !== undefined);
+    if (firstHidden === undefined) return;
+    if (erroredKeys.some((field) => !hidden.includes(field))) return;
+    setMoreOptionsOpen(true);
+    setPendingFocus(firstHidden);
+  };
   useEffect(() => {
-    if (showsSettlementFields) setMoreOptionsOpen(true);
-  }, [showsSettlementFields]);
+    if (pendingFocus === null || !moreOptionsOpen) return;
+    setFocus(pendingFocus);
+    setPendingFocus(null);
+  }, [pendingFocus, moreOptionsOpen, setFocus]);
+
+  const previewFee = showsCostComponents
+    ? feeTotal === null
+      ? ""
+      : toDecimalString(feeTotal)
+    : previewFeeAmount;
 
   /** One element, rendered from both principal-leg branches — the fields are the same, the surrounding kind-specific inputs are not. */
   const settlementFields = showsSettlementFields ? (
@@ -1222,6 +1256,17 @@ export function TransactionForm({ onSubmitted, onCancel }: TransactionFormProps)
         </>
       )}
 
+      {/* The exchange, stated where the currencies are chosen: the amount the
+          account actually moved when it is in another currency, and the rate
+          to the base. Shown only while an exchange is involved. */}
+      {fxInEssentials && (
+        <fieldset className="k-ov-group" data-testid="fx-fields">
+          <legend className="k-ov-group-title">{TRANSACTION_COPY.fxFieldsTitle}</legend>
+          {settlementFields}
+          {showsFxRateField && fxRateField}
+        </fieldset>
+      )}
+
       {/* `portfolio-cash` FR-691: on a FEE the `note` is « Libellé », an
           essential — it is what the charge was. Every other kind keeps it in
           the expander as « Note (optionnel) ». */}
@@ -1446,9 +1491,7 @@ export function TransactionForm({ onSubmitted, onCancel }: TransactionFormProps)
           </>
         )}
 
-        {settlementFields}
-
-        {kind !== "CURRENCY_EXCHANGE" && !(kind === "BUY" && settlementEnabled) && fxRateField}
+        {!fxInEssentials && showsFxRateField && fxRateField}
 
         {showsCostComponents && (
           <>
@@ -1508,13 +1551,7 @@ export function TransactionForm({ onSubmitted, onCancel }: TransactionFormProps)
           quantity={previewQuantity}
           unitPrice={previewUnitPrice}
           currency={currency}
-          feeAmount={
-            showsCostComponents
-              ? feeTotal === null
-                ? ""
-                : toDecimalString(feeTotal)
-              : previewFeeAmount
-          }
+          feeAmount={previewFee}
           fxRateUserInput={previewFxRate}
           // FT-23 / F5: the preview may not report a magnitude in the trade's
           // currency once the ledger will record it in the account's.
@@ -1560,7 +1597,28 @@ export function TransactionForm({ onSubmitted, onCancel }: TransactionFormProps)
         </div>
       )}
 
+      {addedAnother && !mutation.isPending && (
+        <div role="status" data-testid="transaction-form-added" className="k-banner k-banner-brand">
+          <Icon name="check" size="sm" />
+          <p>{TRANSACTION_COPY.addedAnother}</p>
+        </div>
+      )}
+
       <div className="k-ov-actions">
+        {/* What the operation will move on the account, pinned with the
+            buttons so it stays in view while the form scrolls. */}
+        {!isTransfer && !calcEpochNotVerified && (
+          <TransactionTotalLine
+            kind={kind}
+            quantity={previewQuantity}
+            unitPrice={previewUnitPrice}
+            currency={currency}
+            feeAmount={previewFee}
+            fxRateUserInput={previewFxRate}
+            cashCurrency={cashCurrency}
+            cashAmount={previewSettledAmount}
+          />
+        )}
         {calcEpochNotVerified ? (
           <Button
             variant="primary"
@@ -1581,9 +1639,23 @@ export function TransactionForm({ onSubmitted, onCancel }: TransactionFormProps)
             </Button>
             <Button
               type="submit"
+              variant="secondary"
+              data-testid="transaction-form-submit-another"
+              disabled={!online || isSubmitting || mutation.isPending}
+              onClick={() => {
+                addAnotherRef.current = true;
+              }}
+            >
+              {TRANSACTION_COPY.submitAndAddAnother}
+            </Button>
+            <Button
+              type="submit"
               variant="primary"
               data-testid="transaction-form-submit"
               disabled={!online || isSubmitting || mutation.isPending}
+              onClick={() => {
+                addAnotherRef.current = false;
+              }}
             >
               {TRANSACTION_COPY.submitCreate}
             </Button>

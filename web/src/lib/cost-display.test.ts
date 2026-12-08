@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TransactionResponse } from "./api/transactions.js";
-import { costComponentLines, costCurrency, netAmount } from "./cost-display.js";
+import { costComponentLines, costCurrency, netAmount, settledNet } from "./cost-display.js";
 
 function transaction(overrides: Partial<TransactionResponse> = {}): TransactionResponse {
   return {
@@ -191,5 +191,49 @@ describe("netAmount — what a dividend or interest left on the account", () => 
     expect(
       netAmount(transaction({ ...dividend, kind: "INTEREST", withholdingAmount: "3" }))?.toString(),
     ).toBe("7");
+  });
+});
+
+describe("settledNet — what the operation moved on the account, costs in", () => {
+  const net = (overrides: Parameters<typeof transaction>[0]) => {
+    const result = settledNet(transaction(overrides));
+    return result === undefined ? undefined : `${result.amount.toString()} ${result.currency}`;
+  };
+
+  it("a purchase pays its price and its fees; a sale receives its price less them", () => {
+    expect(net({ kind: "BUY", grossAmount: "1000.00", feeAmount: "2.50" })).toBe("1002.5 EUR");
+    expect(net({ kind: "SELL", grossAmount: "1000.00", feeAmount: "2.50" })).toBe("997.5 EUR");
+  });
+
+  it("an income row loses its withholding and its fees", () => {
+    expect(
+      net({
+        kind: "DIVIDEND",
+        grossAmount: "100.00",
+        withholdingAmount: "15.00",
+        feeAmount: "1.00",
+      }),
+    ).toBe("84 EUR");
+  });
+
+  it("is in the settling account's currency, from the settled amount, when it differs", () => {
+    expect(
+      net({
+        kind: "BUY",
+        txnCurrency: "USD",
+        grossAmount: "1000.00",
+        cashCurrency: "EUR",
+        cashAmount: "920.00",
+        feeAmount: "2.00",
+      }),
+    ).toBe("922 EUR");
+  });
+
+  it("has no meaning for a kind with no single cash leg, or a purchase settled in an asset", () => {
+    expect(net({ kind: "CURRENCY_EXCHANGE" })).toBeUndefined();
+    expect(net({ kind: "TRANSFER_OUT" })).toBeUndefined();
+    expect(
+      net({ kind: "BUY", txnSettlementInstrumentId: "33333333-3333-4333-8333-333333333333" }),
+    ).toBeUndefined();
   });
 });

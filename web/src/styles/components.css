@@ -2139,3 +2139,48 @@ button.k-heatcal-cell {
     padding-left: var(--space-1) !important;
   }
 }
+
+/* ─────────────────────────  drawers that leave  ───────────────────────── */
+
+/* `Dialog`'s `sheet`: the drawer slides back out to the right when it closes,
+   and on a phone rises from the bottom edge and leaves the way it came — the
+   Positions sheet's own motion, for any drawer that asks for it. Radix keeps
+   the content mounted until the leaving animation ends; `--dur-base` is 0 ms
+   under reduced motion. After the kit's own drawer rules on purpose. */
+.k-dialog-sheet[data-state="closed"] {
+  animation: k-slide-out-right var(--dur-base) var(--ease-in-out) both;
+}
+@keyframes k-slide-out-right {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+@media (max-width: 640px) {
+  .k-dialog-sheet {
+    animation: k-sheet-in var(--dur-base) var(--ease-out) both;
+  }
+  .k-dialog-sheet[data-state="closed"] {
+    animation: k-sheet-out var(--dur-base) var(--ease-in-out) both;
+  }
+}
+@keyframes k-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes k-sheet-out {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translateY(100%);
+  }
+}

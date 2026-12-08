@@ -195,7 +195,7 @@ test.describe("Activity — AC102/OD-4: LedgerAmount everywhere, the standing no
 });
 
 test.describe("Activity — a null instrumentId renders — never blank or a crash", () => {
-  test("a DEPOSIT row shows — in the instrument cell", async ({ page, context }) => {
+  test("a DEPOSIT row is named « Espèces »", async ({ page, context }) => {
     const deposit = transactionFixture({
       kind: "DEPOSIT",
       instrumentId: null,
@@ -204,7 +204,7 @@ test.describe("Activity — a null instrumentId renders — never blank or a cra
       txnCurrency: "EUR",
     });
     await goToActivity(page, context, [deposit]);
-    await expect(page.getByTestId("transaction-instrument")).toHaveText("—");
+    await expect(page.getByTestId("transaction-instrument")).toHaveText("Espèces");
   });
 });
 
@@ -346,7 +346,7 @@ test.describe("Activity — the 368px filters panel", () => {
     ).toHaveCount(1);
   });
 
-  test("it is the only right-side panel: the two are modal, and one dialog exists at a time", async ({
+  test("it is the only right-side panel: opening the filters closes the detail beside the list", async ({
     page,
     context,
   }) => {
@@ -354,22 +354,16 @@ test.describe("Activity — the 368px filters panel", () => {
 
     await page.getByTestId("transaction-open-detail").click();
     await expect(page.getByTestId("transaction-detail-panel")).toBeVisible();
-
-    // Both right-side panels are MODAL dialogs: while the detail drawer is
-    // open, its scrim intercepts every pointer, so the filters button is not
-    // even clickable — exclusivity holds by construction, and the honest
-    // assertion is "never two dialogs", not a click the scrim forbids. (The
-    // first cut of this spec clicked `activity-open-filters` here and timed
-    // out on the scrim — a gesture no user can perform either.)
-    await expect(page.getByRole("dialog")).toHaveCount(1);
-    await page.keyboard.press("Escape");
-    await expect(page.getByTestId("transaction-detail-panel")).toHaveCount(0);
-    await expect(page).not.toHaveURL(/tx=/);
+    // Beside the list the detail is a pane, not a dialog: the list stays
+    // usable, and so does the filters button.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page).toHaveURL(/tx=/);
 
     await page.getByTestId("activity-open-filters").click();
     await expect(page.getByTestId("ledger-filters-panel")).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(1);
     await expect(page.getByTestId("transaction-detail-panel")).toHaveCount(0);
+    await expect(page).not.toHaveURL(/tx=/);
   });
 
   test("Réinitialiser empties the controls, and applying that clears the strip", async ({

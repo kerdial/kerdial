@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { COMMON_COPY } from "../lib/copy/common.js";
+import { TransactionFxDisclosure } from "./TransactionFxDisclosure.js";
 import { TRANSACTION_COPY } from "../lib/copy/transactions.js";
 import {
   ApiError,
@@ -620,9 +621,20 @@ export interface TransactionEditFormProps {
   readonly transaction: TransactionResponse;
   readonly onSaved: () => void;
   readonly onCancel: () => void;
+  /**
+   * Opens the audited rate correction. The rate itself is not a field of this
+   * form — but on a transaction in another currency it is shown here, with the
+   * way to change it beside it, rather than left for the user to go and find.
+   */
+  readonly onCorrectFx?: () => void;
 }
 
-export function TransactionEditForm({ transaction, onSaved, onCancel }: TransactionEditFormProps) {
+export function TransactionEditForm({
+  transaction,
+  onSaved,
+  onCancel,
+  onCorrectFx,
+}: TransactionEditFormProps) {
   const online = useOnlineStatus();
   const queryClient = useQueryClient();
   const fields = editableFieldsFor(transaction);
@@ -887,6 +899,27 @@ export function TransactionEditForm({ transaction, onSaved, onCancel }: Transact
         <Icon name="alert-triangle" size="sm" />
         <p>{TRANSACTION_COPY.fxNotEditableHere}</p>
       </div>
+
+      {/* A transaction in another currency states its exchange rate here,
+          read-only, with the audited correction one click away. */}
+      {transaction.fxRateSource !== "IMPLIED_BASE" && (
+        <section className="k-ov-section" data-testid="transaction-edit-fx">
+          <h3 className="k-ov-section-title">{TRANSACTION_COPY.fxSection}</h3>
+          <TransactionFxDisclosure transaction={transaction} />
+          {onCorrectFx !== undefined && (
+            <div>
+              <Button
+                variant="secondary"
+                iconLeft="refresh-cw"
+                data-testid="transaction-edit-correct-fx"
+                onClick={onCorrectFx}
+              >
+                {TRANSACTION_COPY.fxCorrect}
+              </Button>
+            </div>
+          )}
+        </section>
+      )}
 
       <section className="k-ov-section">
         <h3 className="k-ov-section-title">{TRANSACTION_COPY.frozenFieldsTitle}</h3>

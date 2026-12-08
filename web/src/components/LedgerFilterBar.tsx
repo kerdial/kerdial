@@ -229,7 +229,7 @@ export function LedgerFilterBar({
 
   return (
     <Card data-testid="ledger-filter-bar" padding="default">
-      <div className="activity-filters">
+      <div className="activity-filters" data-mode={mode}>
         <div className="activity-filter-row">
           {!isIncomeMode && (
             <div className="activity-filter-field">

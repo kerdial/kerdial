@@ -75,7 +75,7 @@ describe("<TransactionTable> — columns", () => {
     expect(screen.getByTestId("transaction-gross-amount").textContent).toContain("1\u202f000.00");
   });
 
-  it("a null instrumentId renders — in the instrument cell, never blank or a crash", () => {
+  it("a cash operation is named « Espèces », never blank or a crash", () => {
     render(
       <TransactionTable
         transactions={[
@@ -86,7 +86,7 @@ describe("<TransactionTable> — columns", () => {
         onOpenDetail={vi.fn()}
       />,
     );
-    expect(screen.getByTestId("transaction-instrument")).toHaveTextContent("—");
+    expect(screen.getByTestId("transaction-instrument")).toHaveTextContent("Espèces");
   });
 
   it("clicking Détail calls onOpenDetail with the transaction id", () => {
@@ -288,20 +288,64 @@ describe("<TransactionTable> — the Kerdial skin", () => {
     expect(onOpenDetail).toHaveBeenCalledWith("44444444-4444-4444-4444-444444444444");
   });
 
-  it("has no net-amount column — a net across every kind would need a per-kind sign convention", () => {
-    // The rule: a screen that cannot fill a figure honestly omits
-    // it. The only net shown is an income row's, in the detail panel.
-    // See TransactionTable.tsx's header.
+  it("states the net — the gross with its costs in — and the gross under it", () => {
     render(
       <TransactionTable
-        transactions={[transaction()]}
+        transactions={[
+          transaction({ kind: "BUY", grossAmount: "1000.00", feeAmount: "2.50" }),
+          transaction({
+            id: "55555555-5555-4555-8555-555555555555",
+            kind: "SELL",
+            grossAmount: "400.00",
+            feeAmount: "1.95",
+          }),
+        ]}
         portfolioNameById={PORTFOLIO_NAMES}
         instrumentNames={INSTRUMENT_NAMES}
         onOpenDetail={vi.fn()}
       />,
     );
-    const headers = screen.getAllByRole("columnheader").map((h) => h.textContent ?? "");
-    expect(headers.join(" ").toLowerCase()).not.toContain("net");
+    // A purchase costs its price and its fees; a sale returns its price less them.
+    const nets = screen.getAllByTestId("transaction-net-amount").map((n) => n.textContent);
+    expect(nets[0]).toMatch(/1\s002\.50/);
+    expect(nets[1]).toContain("398.05");
+    const grosses = screen.getAllByTestId("transaction-gross-amount").map((n) => n.textContent);
+    expect(grosses[0]).toMatch(/1\s000\.00/);
+    expect(grosses[1]).toContain("400.00");
+  });
+
+  it("a kind with no single cash leg has no net: its gross stands alone", () => {
+    render(
+      <TransactionTable
+        transactions={[transaction({ kind: "CURRENCY_EXCHANGE", feeAmount: "1.00" })]}
+        portfolioNameById={PORTFOLIO_NAMES}
+        instrumentNames={INSTRUMENT_NAMES}
+        onOpenDetail={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId("transaction-net-amount")).not.toBeInTheDocument();
+    expect(screen.getByTestId("transaction-gross-amount")).toBeInTheDocument();
+  });
+
+  it("puts the rows under month headers, in the order they arrived, with the month's own figures", () => {
+    render(
+      <TransactionTable
+        groupByMonth
+        monthStats={new Map([["2026-05", { count: 7, volume: "1234.50", currency: "EUR" }]])}
+        transactions={[
+          transaction({ tradeDate: "2026-05-12" }),
+          transaction({ id: "55555555-5555-4555-8555-555555555555", tradeDate: "2026-04-02" }),
+        ]}
+        portfolioNameById={PORTFOLIO_NAMES}
+        instrumentNames={INSTRUMENT_NAMES}
+        onOpenDetail={vi.fn()}
+      />,
+    );
+    const months = screen.getAllByTestId("transaction-month").map((m) => m.textContent ?? "");
+    expect(months[0]).toContain("Mai 2026");
+    expect(months[0]).toContain("7 opérations");
+    // No figures for a month the caller has none for: its name alone.
+    expect(months[1]).toBe("Avril 2026");
   });
 });
 

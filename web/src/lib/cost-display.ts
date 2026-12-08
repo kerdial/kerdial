@@ -108,3 +108,56 @@ export function netAmount(transaction: TransactionResponse): Decimal | undefined
     return undefined;
   }
 }
+
+/** Which way the money went, from the settling account's side. */
+type SettledDirection = "paid" | "received";
+
+export interface SettledNet {
+  readonly amount: Decimal;
+  /** The settling account's currency — the one the costs are denominated in. */
+  readonly currency: string;
+  readonly direction: SettledDirection;
+}
+
+const PAID_KINDS: ReadonlySet<string> = new Set(["BUY", "DRIP", "WITHDRAWAL", "FEE"]);
+const RECEIVED_KINDS: ReadonlySet<string> = new Set(["SELL", "DIVIDEND", "INTEREST", "DEPOSIT"]);
+
+/**
+ * What a transaction actually moved on its cash account, costs included: the
+ * settled amount plus the fees on a row that pays (a purchase costs its price
+ * *and* its fees), minus the fees and the withholding on a row that receives.
+ * `feeAmount` is the total of the cost components, taxes among them.
+ *
+ * One currency throughout — the settling account's, which is what the costs
+ * are denominated in ({@link costCurrency}) — so this is an addition, never a
+ * conversion. `undefined` wherever that addition has no meaning: a kind with
+ * no single cash leg (an exchange, a transfer, a free-share attribution), a
+ * purchase settled in an asset, or a figure that does not parse.
+ */
+export function settledNet(transaction: TransactionResponse): SettledNet | undefined {
+  const paid = PAID_KINDS.has(transaction.kind);
+  if (!paid && !RECEIVED_KINDS.has(transaction.kind)) return undefined;
+  if (transaction.txnSettlementInstrumentId !== null) return undefined;
+
+  const currency = costCurrency(transaction);
+  if (currency === null) return undefined;
+  // The settled figure when the account is denominated differently from the
+  // trade, the gross otherwise — the two are the same number on a plain row.
+  const settledInAccountCurrency =
+    transaction.cashCurrency !== null && transaction.cashAmount !== null;
+  const principal = settledInAccountCurrency ? transaction.cashAmount : transaction.grossAmount;
+  if (principal === null) return undefined;
+
+  try {
+    const costs = parseDecimalString(transaction.feeAmount ?? "0");
+    const withheld = parseDecimalString(transaction.withholdingAmount ?? "0");
+    const base = parseDecimalString(principal);
+    return {
+      amount: paid ? base.plus(costs).plus(withheld) : base.minus(costs).minus(withheld),
+      currency,
+      direction: paid ? "paid" : "received",
+    };
+  } catch {
+    return undefined;
+  }
+}

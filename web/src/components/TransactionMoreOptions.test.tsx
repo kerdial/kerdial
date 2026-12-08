@@ -185,6 +185,7 @@ describe("« Plus d'options » — one closed native expander (FR-647, AC-535)",
       "rate-chip-add-TAX",
       "more-options-summary",
       "transaction-form-cancel",
+      "transaction-form-submit-another",
       "transaction-form-submit",
     ]);
     expect(screen.getByTestId("fee-total").tagName).toBe("OUTPUT");
@@ -206,43 +207,31 @@ describe("« Plus d'options » — one closed native expander (FR-647, AC-535)",
   });
 });
 
-describe("« Plus d'options » — opens by itself with the settlement block (FR-648, AC-537)", () => {
-  it("BUY with a EUR account and a USD trade opens it and shows the settlement block inside", async () => {
+describe("« Plus d'options » — the exchange fields leave it when an exchange is involved", () => {
+  it("BUY with a EUR account and a USD trade: the settlement block is an essential, and the expander stays shut", async () => {
     await renderReady();
     await pickInstrument("instrument-picker", INSTRUMENT_ID, "Apple Inc");
     await selectCurrency("currency-input", "USD");
     await choosePortfolio();
-    expect(expander().open).toBe(false);
-
     await selectCashAccount("cash-account-input", TARGET_CASH_ACCOUNT_ID);
 
-    await waitFor(() => expect(expander().open).toBe(true));
-    expect(insideExpander("settlement-fields")).toBe(true);
+    await waitFor(() => expect(screen.getByTestId("settlement-fields")).toBeInTheDocument());
+    expect(insideExpander("settlement-fields")).toBe(false);
+    expect(insideExpander("fx-rate-user-input")).toBe(false);
+    expect(expander().open).toBe(false);
   });
 
-  it("BUY with a EUR/EUR pair stays collapsed", async () => {
+  it("BUY with a EUR/EUR pair shows no settlement block, and the optional rate stays inside", async () => {
     await renderReady();
     await selectCurrency("currency-input", "EUR");
     await choosePortfolio();
     await selectCashAccount("cash-account-input", TARGET_CASH_ACCOUNT_ID);
-    // Give the settlement effect its commit before asserting nothing opened.
     await waitFor(() =>
       expect(screen.getByTestId("cash-account-input")).toHaveValue(TARGET_CASH_ACCOUNT_ID),
     );
     expect(screen.queryByTestId("settlement-fields")).not.toBeInTheDocument();
+    expect(insideExpander("fx-rate-user-input")).toBe(true);
     expect(expander().open).toBe(false);
-  });
-
-  it("never closes by itself: the settlement block going away leaves it open", async () => {
-    await renderReady();
-    await selectCurrency("currency-input", "USD");
-    await choosePortfolio();
-    await selectCashAccount("cash-account-input", TARGET_CASH_ACCOUNT_ID);
-    await waitFor(() => expect(expander().open).toBe(true));
-
-    await selectCashAccount("cash-account-input", CASH_ACCOUNT_ID);
-    await waitFor(() => expect(screen.queryByTestId("settlement-fields")).not.toBeInTheDocument());
-    expect(expander().open).toBe(true);
   });
 });
 

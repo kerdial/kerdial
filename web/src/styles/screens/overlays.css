@@ -593,11 +593,13 @@
    bottom of the scrolling body instead of moving into `.k-dialog-foot`. */
 .k-ov-actions {
   position: sticky;
-  bottom: 0;
+  /* Flush with the scroller's edge, past its bottom padding. */
+  bottom: calc(-1 * var(--pad-card));
   z-index: 1;
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: var(--space-2);
   margin-top: auto;
   margin-right: calc(-1 * var(--pad-card));
@@ -767,4 +769,27 @@ details[open] > .k-ov-more-body {
 /* `TransactionForm`'s focus handle around a ref-less picker: no box of its own. */
 .k-ov-focus-target {
   display: contents;
+}
+
+/* The total the form's pinned bar states above its buttons: a full row of its
+   own, label on the left and the figure on the right. */
+.k-ov-total-line {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--size-body-s);
+  color: var(--text-body);
+}
+.k-ov-total-line strong {
+  font-size: var(--size-title-s);
+  font-weight: var(--weight-bold);
+  color: var(--text-strong);
+}
+
+/* The primary action takes the room the others leave, so a wrapped bar ends
+   on one full-width button rather than a ragged one. */
+.k-ov-actions > .k-btn-primary {
+  flex: 1 1 auto;
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { TransactionKind } from "@kerdial/api-contracts";
 import type { Decimal } from "@kerdial/core-decimal";
@@ -24,6 +24,7 @@ import {
   transactionsListQueryOptions,
 } from "../lib/queries.js";
 import { toAutomatedFigure } from "../lib/synthetic-figure.js";
+import type { MonthStat } from "../lib/ledger-months.js";
 import { DESKTOP_BREAKPOINT_QUERY, useMediaQuery } from "../hooks/use-media-query.js";
 import { PageHeader } from "../components/PageHeader.js";
 import {
@@ -444,6 +445,38 @@ export function ActivityView({ search, onSearchChange }: ActivityViewProps) {
 
   const items = listQuery.data?.items ?? [];
 
+  // The month headers' own figures: one aggregate read over the ledger's
+  // whole filter set (the calendar tab's, so the two share a cache entry). A
+  // header states its month, not the part of it this page happens to hold —
+  // which a count of the loaded rows could not. While it is loading, or if it
+  // fails, the headers simply carry the month's name.
+  const monthsQuery = useQuery({
+    ...transactionCalendarQueryOptions({
+      portfolio: search.portfolio,
+      instrument: search.instrument,
+      from: search.from,
+      to: search.to,
+      kind: search.type,
+      currency: search.currency,
+      minAmount: search.minAmount,
+      maxAmount: search.maxAmount,
+    }),
+    enabled: view === "ledger",
+  });
+  const monthStats = useMemo(() => {
+    const map = new Map<string, MonthStat>();
+    const calendar = monthsQuery.data;
+    if (calendar === undefined) return map;
+    for (const bucket of calendar.months) {
+      map.set(bucket.period, {
+        count: bucket.count,
+        volume: bucket.volumeBase,
+        currency: calendar.baseCurrency,
+      });
+    }
+    return map;
+  }, [monthsQuery.data]);
+
   // `search.instrument` is included even when it happens to be absent from
   // `items` (the page may hold no row for it — a narrow date range, a kind it
   // never trades in, or simply a later page) so `LedgerFilterBar`'s
@@ -499,6 +532,33 @@ export function ActivityView({ search, onSearchChange }: ActivityViewProps) {
     }));
   }
 
+  // On a desktop the detail is a panel docked beside the ledger — the
+  // Positions screen's own, sliding in while the list gives way — so the
+  // ledger stays readable and another row is one click away. Anywhere else (a
+  // phone, or a tab that has no ledger to dock against) it is the sheet.
+  const docked = isDesktop && view === "ledger";
+  const detailPanel = (
+    <TransactionDetailPanel
+      transactionId={detailTransactionId}
+      onClose={() => onSearchChange((prev) => ({ ...prev, tx: undefined }))}
+      portfolioNameById={portfolioNameById}
+      instrumentNames={instrumentNames}
+      docked={docked}
+    />
+  );
+  const ledgerLayout = (content: ReactNode): ReactNode =>
+    docked ? (
+      <div
+        className="pos-layout activity-layout"
+        data-panel={detailTransactionId === undefined ? "closed" : "open"}
+      >
+        <div className="activity-ledger">{content}</div>
+        <div className="pos-panel-slot">{detailPanel}</div>
+      </div>
+    ) : (
+      <div className="activity-ledger">{content}</div>
+    );
+
   return (
     <section data-testid="activity-screen" className="activity-screen">
       <PageHeader
@@ -529,9 +589,6 @@ export function ActivityView({ search, onSearchChange }: ActivityViewProps) {
           ) : undefined
         }
       />
-      <p data-testid="activity-od4-note" className="activity-note">
-        {OD4_STANDING_NOTE}
-      </p>
 
       {/* UR-38: a second view of the same underlying data, not a second
           route (PortfolioDetailView.tsx's own PORTFOLIO_DETAIL_TABS
@@ -603,79 +660,99 @@ export function ActivityView({ search, onSearchChange }: ActivityViewProps) {
         />
       )}
 
-      {view === "ledger" && (
-        <>
-          {listQuery.isLoading && (
-            <PanelLoading panelLabel={ACTIVITY_COPY.loadingLedger} testId="activity-loading" />
-          )}
-          {listQuery.isError && (
-            <ValuationErrorState
-              error={listQuery.error}
-              testId="activity-error"
-              panelLabel={ACTIVITY_COPY.ledgerPanel}
-              onRetry={() => void listQuery.refetch()}
-            />
-          )}
+      {view === "ledger" &&
+        ledgerLayout(
+          <>
+            {listQuery.isLoading && (
+              <PanelLoading panelLabel={ACTIVITY_COPY.loadingLedger} testId="activity-loading" />
+            )}
+            {listQuery.isError && (
+              <ValuationErrorState
+                error={listQuery.error}
+                testId="activity-error"
+                panelLabel={ACTIVITY_COPY.ledgerPanel}
+                onRetry={() => void listQuery.refetch()}
+              />
+            )}
 
-          {/* UR-36 `zero-transactions` — the first-use state, with the action that
+            {/* UR-36 `zero-transactions` — the first-use state, with the action that
           resolves it in place (AC141's first of three empty cases, unchanged in
           meaning: still only the unfiltered, first-page, genuinely empty one). */}
-          {listQuery.data && items.length === 0 && !hasServerFilters && isFirstPage && (
-            <EmptyState
-              id="zero-transactions"
-              testId="activity-empty-no-transactions"
-              action={
-                <AddTransactionEmptyAction
-                  stateId="zero-transactions"
-                  testId="activity-empty-add-transaction"
-                />
-              }
-            />
-          )}
+            {listQuery.data && items.length === 0 && !hasServerFilters && isFirstPage && (
+              <EmptyState
+                id="zero-transactions"
+                testId="activity-empty-no-transactions"
+                action={
+                  <AddTransactionEmptyAction
+                    stateId="zero-transactions"
+                    testId="activity-empty-add-transaction"
+                  />
+                }
+              />
+            )}
 
-          {/* The second and now last filtered-empty state — the
+            {/* The second and now last filtered-empty state — the
               `type`-specific one that stood below it described a page-scoped
               narrowing that no longer happens, and its copy ("parmi les N
               transactions chargées sur cette page") would now be a lie. A `type`
               that matches nothing is a server filter matching nothing, and
               lands here. */}
-          {listQuery.data && items.length === 0 && (hasServerFilters || !isFirstPage) && (
-            <Card data-testid="activity-empty-filtered">
-              <p className="activity-empty-copy">{ACTIVITY_COPY.noMatchingTransactions}</p>
-              <Button
-                variant="secondary"
-                iconLeft="x"
-                data-testid="activity-empty-filtered-reset"
-                onClick={() => handleFiltersChange({})}
-              >
-                {ACTIVITY_COPY.clearAll}
-              </Button>
-            </Card>
-          )}
+            {listQuery.data && items.length === 0 && (hasServerFilters || !isFirstPage) && (
+              <Card data-testid="activity-empty-filtered">
+                <p className="activity-empty-copy">{ACTIVITY_COPY.noMatchingTransactions}</p>
+                <Button
+                  variant="secondary"
+                  iconLeft="x"
+                  data-testid="activity-empty-filtered-reset"
+                  onClick={() => handleFiltersChange({})}
+                >
+                  {ACTIVITY_COPY.clearAll}
+                </Button>
+              </Card>
+            )}
 
-          {items.length > 0 &&
-            (isDesktop ? (
-              /* The card is this screen's, not the table's — the table is
+            {items.length > 0 &&
+              (isDesktop ? (
+                /* The card is this screen's, not the table's — the table is
                  mounted inside a second card by the dashboard's own block, and
                  `activity.css`'s corner clip needs `.activity-table` as a
                  direct child of the card element. */
-              <Card padding="none">
-                <TransactionTable
+                <Card padding="none">
+                  <TransactionTable
+                    groupByMonth
+                    monthStats={monthStats}
+                    selectedId={detailTransactionId}
+                    compact={docked && detailTransactionId !== undefined}
+                    transactions={items}
+                    portfolioNameById={portfolioNameById}
+                    instrumentNames={instrumentNames}
+                    instrumentIcons={instrumentIcons}
+                    sortOrder={order}
+                    onToggleSort={() => {
+                      // A new order is a new total order, so the cursor computed
+                      // against the old one cannot be carried over — same reset
+                      // any filter change does.
+                      onSearchChange((prev) => ({
+                        ...prev,
+                        sort: order === "desc" ? "asc" : "desc",
+                        cursor: undefined,
+                      }));
+                    }}
+                    onOpenDetail={(id) => {
+                      // The other half of "only one right-side panel": a row click
+                      // closes the filters panel rather than opening a second one.
+                      setFiltersPanelOpen(false);
+                      onSearchChange((prev) => ({ ...prev, tx: id }));
+                    }}
+                  />
+                </Card>
+              ) : (
+                <TransactionCardList
+                  monthStats={monthStats}
                   transactions={items}
                   portfolioNameById={portfolioNameById}
                   instrumentNames={instrumentNames}
                   instrumentIcons={instrumentIcons}
-                  sortOrder={order}
-                  onToggleSort={() => {
-                    // A new order is a new total order, so the cursor computed
-                    // against the old one cannot be carried over — same reset
-                    // any filter change does.
-                    onSearchChange((prev) => ({
-                      ...prev,
-                      sort: order === "desc" ? "asc" : "desc",
-                      cursor: undefined,
-                    }));
-                  }}
                   onOpenDetail={(id) => {
                     // The other half of "only one right-side panel": a row click
                     // closes the filters panel rather than opening a second one.
@@ -683,39 +760,25 @@ export function ActivityView({ search, onSearchChange }: ActivityViewProps) {
                     onSearchChange((prev) => ({ ...prev, tx: id }));
                   }}
                 />
-              </Card>
-            ) : (
-              <TransactionCardList
-                transactions={items}
-                portfolioNameById={portfolioNameById}
-                instrumentNames={instrumentNames}
-                instrumentIcons={instrumentIcons}
-                onOpenDetail={(id) => {
-                  // The other half of "only one right-side panel": a row click
-                  // closes the filters panel rather than opening a second one.
-                  setFiltersPanelOpen(false);
-                  onSearchChange((prev) => ({ ...prev, tx: id }));
-                }}
-              />
-            ))}
+              ))}
 
-          {listQuery.data !== undefined && listQuery.data.nextCursor !== null && (
-            <div className="activity-pagination">
-              <Button
-                variant="secondary"
-                iconRight="chevron-right"
-                data-testid="activity-next-page"
-                onClick={() => {
-                  const nextCursor = listQuery.data?.nextCursor ?? undefined;
-                  onSearchChange((prev) => ({ ...prev, cursor: nextCursor }));
-                }}
-              >
-                {ACTIVITY_COPY.nextPage}
-              </Button>
-            </div>
-          )}
-        </>
-      )}
+            {listQuery.data !== undefined && listQuery.data.nextCursor !== null && (
+              <div className="activity-pagination">
+                <Button
+                  variant="secondary"
+                  iconRight="chevron-right"
+                  data-testid="activity-next-page"
+                  onClick={() => {
+                    const nextCursor = listQuery.data?.nextCursor ?? undefined;
+                    onSearchChange((prev) => ({ ...prev, cursor: nextCursor }));
+                  }}
+                >
+                  {ACTIVITY_COPY.nextPage}
+                </Button>
+              </div>
+            )}
+          </>,
+        )}
 
       {/* The design's 368px filters panel. `mode="income"` has no button
           to open it, and it is the full set of what the server honours — the
@@ -733,12 +796,12 @@ export function ActivityView({ search, onSearchChange }: ActivityViewProps) {
         }
       />
 
-      <TransactionDetailPanel
-        transactionId={detailTransactionId}
-        onClose={() => onSearchChange((prev) => ({ ...prev, tx: undefined }))}
-        portfolioNameById={portfolioNameById}
-        instrumentNames={instrumentNames}
-      />
+      {!docked && detailPanel}
+
+      {/* The standing note, once, under what it qualifies. */}
+      <p data-testid="activity-od4-note" className="activity-note">
+        {OD4_STANDING_NOTE}
+      </p>
     </section>
   );
 }
