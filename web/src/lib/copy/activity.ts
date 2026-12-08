@@ -36,11 +36,13 @@ export type ActivityCopyKey =
   | "withholding"
   // --- the ledger table and cards
   | "columnDate"
-  | "columnType"
-  | "columnAsset"
-  | "columnQuantity"
-  | "columnUnitPrice"
-  | "columnGrossAmount"
+  | "columnOperation"
+  | "cashOperation"
+  | "columnNetAmount"
+  | "rowGross"
+  | "monthCountOne"
+  | "monthCountMany"
+  | "monthVolume"
   | "columnFees"
   | "columnPortfolio"
   | "columnActions"
@@ -128,11 +130,13 @@ export const ACTIVITY_COPY = {
   withholding: "Retenue à la source",
 
   columnDate: "Date",
-  columnType: "Type",
-  columnAsset: "Actif",
-  columnQuantity: "Quantité",
-  columnUnitPrice: "Prix unitaire",
-  columnGrossAmount: "Montant brut",
+  columnOperation: "Opération",
+  cashOperation: "Espèces",
+  columnNetAmount: "Montant net",
+  rowGross: "brut",
+  monthCountOne: "{count} opération",
+  monthCountMany: "{count} opérations",
+  monthVolume: "volume",
   columnFees: "Frais",
   columnPortfolio: "Portefeuille",
   columnActions: "Actions",

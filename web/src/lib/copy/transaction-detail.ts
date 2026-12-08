@@ -41,6 +41,9 @@ export type TransactionDetailCopyKey =
   | "impliedSettlementRate"
   | "settlementNote"
   | "netAmount"
+  | "netPaid"
+  | "netReceived"
+  | "netHint"
   | "sectionFx"
   | "sectionMetadata"
   | "note"
@@ -107,6 +110,9 @@ export const TRANSACTION_DETAIL_COPY = {
     "Le compte espèce est en {currency} : ce montant est celui débité ou crédité sur le compte. Le taux ci-dessus est déduit des deux montants enregistrés, il n'est pas un taux résolu.",
   /** A dividend or interest's settled amount minus its withholding, both in the account's currency. */
   netAmount: "Montant net",
+  netPaid: "Montant net payé",
+  netReceived: "Montant net reçu",
+  netHint: "Frais, taxes et retenue compris.",
   sectionFx: "Change",
   sectionMetadata: "Métadonnées",
   note: "Note",

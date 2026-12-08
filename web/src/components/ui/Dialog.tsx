@@ -37,6 +37,13 @@ export interface DialogProps {
    */
   readonly rawBody?: boolean;
   readonly variant?: "modal" | "drawer";
+  /**
+   * A drawer that leaves the way it came — sliding back out to the right, and
+   * on a phone rising from and returning to the bottom edge — instead of the
+   * kit's plain entrance. Radix keeps the content mounted until the leaving
+   * animation ends.
+   */
+  readonly sheet?: boolean;
   /** Width in px. Defaults: 520 modal, 480 drawer. */
   readonly width?: number;
   readonly closeLabel?: string;
@@ -64,6 +71,7 @@ export function Dialog({
   footer,
   rawBody = false,
   variant = "modal",
+  sheet = false,
   width,
   closeLabel = "Fermer",
   testId,
@@ -83,7 +91,7 @@ export function Dialog({
         <RadixDialog.Overlay className="k-scrim" />
         <RadixDialog.Content
           data-testid={testId}
-          className={`k-dialog k-dialog-${variant}`}
+          className={`k-dialog k-dialog-${variant}${sheet ? " k-dialog-sheet" : ""}`}
           style={{ maxWidth: `${resolvedWidth}px` }}
         >
           <header className="k-dialog-head">

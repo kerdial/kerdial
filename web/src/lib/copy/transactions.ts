@@ -91,6 +91,11 @@ export type TransactionCopyKey =
   | "replaceInstrumentPlaceholder"
   | "currentInstrument"
   | "fxNotEditableHere"
+  | "fxSection"
+  | "fxCorrect"
+  | "fxFieldsTitle"
+  | "submitAndAddAnother"
+  | "addedAnother"
   | "frozenFieldsTitle"
   | "frozenCurrency"
   | "lockedTag"
@@ -116,6 +121,7 @@ export type TransactionCopyKey =
   | "previewFee"
   | "previewCashOut"
   | "previewCashIn"
+  | "previewCashPending"
   | "previewBaseEquivalent"
   | "previewRate"
   | "previewRateSource"
@@ -200,7 +206,7 @@ export const TRANSACTION_COPY = {
   /** The FEE's optional instrument reference (PC-L14), under « Plus d'options ». */
   feeInstrumentOptional: "Instrument concerné (optionnel)",
   calcEpochStale: "Écriture enregistrée, chiffres non rafraîchis — actualisez.",
-  submitCreate: "Enregistrer la transaction",
+  submitCreate: "Enregistrer",
 
   transferTab: "Transfert de titres",
   destinationPortfolio: "Portefeuille de destination",
@@ -213,6 +219,11 @@ export const TRANSACTION_COPY = {
   replaceInstrumentHint: "Laissez vide pour conserver l'instrument actuel.",
   replaceInstrumentPlaceholder: "Rechercher un autre instrument",
   currentInstrument: "Actuel",
+  fxSection: "Change",
+  fxCorrect: "Corriger le change",
+  fxFieldsTitle: "Change",
+  submitAndAddAnother: "Enregistrer et continuer",
+  addedAnother: "Transaction enregistrée. Saisissez la suivante.",
   fxNotEditableHere:
     "Les taux de change ne sont pas modifiables ici : changer la date conserve le taux enregistré. Utilisez l'action « Corriger le change » pour corriger le taux du montant principal.",
   frozenFieldsTitle: "Champs figés",
@@ -243,6 +254,7 @@ export const TRANSACTION_COPY = {
   previewFee: "Frais",
   previewCashOut: "Montant à payer",
   previewCashIn: "Montant reçu",
+  previewCashPending: "Montant net",
   previewBaseEquivalent: "Équivalent en devise de base",
   previewRate: "Taux appliqué",
   /** Follows the rate, leading separator included: a typed rate is a claim, not an observation. */

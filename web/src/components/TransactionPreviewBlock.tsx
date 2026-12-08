@@ -119,3 +119,34 @@ export function TransactionPreviewBlock(props: TransactionPreviewBlockProps) {
     </section>
   );
 }
+
+/**
+ * The preview's one headline — what the account will pay or receive — as a
+ * single line for the form's pinned action bar. The same computation as the
+ * block above, so the two cannot disagree; a figure that cannot be computed
+ * yet is a dash, never a guess.
+ */
+export function TransactionTotalLine(props: TransactionPreviewBlockProps) {
+  const preview = computeTransactionPreview(props);
+  return (
+    <p className="k-ov-total-line" data-testid="transaction-form-total">
+      <span>
+        {preview.cashMovement === undefined
+          ? TRANSACTION_COPY.previewCashPending
+          : preview.cashMovement.isNegative()
+            ? TRANSACTION_COPY.previewCashOut
+            : TRANSACTION_COPY.previewCashIn}
+      </span>
+      <strong>
+        {preview.cashMovement === undefined ? (
+          <span className="tx-preview-absent">—</span>
+        ) : (
+          <LedgerAmount
+            amount={preview.cashMovement.abs().toString()}
+            currency={preview.cashMovementCurrency}
+          />
+        )}
+      </strong>
+    </p>
+  );
+}

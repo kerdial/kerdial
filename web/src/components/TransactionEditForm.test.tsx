@@ -1,3 +1,4 @@
+import * as Tooltip from "@radix-ui/react-tooltip";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement } from "react";
@@ -166,7 +167,10 @@ function renderForm(t: TransactionResponse = transaction()): {
   render(
     (
       <QueryClientProvider client={queryClient}>
-        <TransactionEditForm transaction={t} onSaved={onSaved} onCancel={onCancel} />
+        {/* The exchange section's jargon terms carry a tooltip. */}
+        <Tooltip.Provider>
+          <TransactionEditForm transaction={t} onSaved={onSaved} onCancel={onCancel} />
+        </Tooltip.Provider>
       </QueryClientProvider>
     ) as ReactElement,
   );
@@ -1777,5 +1781,37 @@ describe("<TransactionEditForm> — the PATCH body never names kind (cash-intere
     const body = submittedBody();
     expect(body).toEqual({ cashAccountId: ACTIVE_EUR_ID });
     expect(Object.keys(body)).not.toContain("kind");
+  });
+});
+
+describe("<TransactionEditForm> — the exchange rate is shown, with its correction", () => {
+  it("a transaction in another currency states its rate and offers « Corriger le change »", () => {
+    const onCorrectFx = vi.fn();
+    render(
+      (
+        <QueryClientProvider client={new QueryClient()}>
+          <Tooltip.Provider>
+            <TransactionEditForm
+              transaction={transaction({
+                txnCurrency: "USD",
+                fxRate: "0.92",
+                fxRateSource: "PROVIDER",
+              })}
+              onSaved={vi.fn()}
+              onCancel={vi.fn()}
+              onCorrectFx={onCorrectFx}
+            />
+          </Tooltip.Provider>
+        </QueryClientProvider>
+      ) as ReactElement,
+    );
+    expect(screen.getByTestId("transaction-edit-fx")).toHaveTextContent("0.92");
+    fireEvent.click(screen.getByTestId("transaction-edit-correct-fx"));
+    expect(onCorrectFx).toHaveBeenCalledTimes(1);
+  });
+
+  it("a transaction in the base currency has no exchange to show", () => {
+    renderForm();
+    expect(screen.queryByTestId("transaction-edit-fx")).not.toBeInTheDocument();
   });
 });

@@ -555,7 +555,7 @@ describe("<TransactionForm> — one component renders every kind (AC1's structur
   });
 
   it.each(["BUY", "SELL", "DRIP", "DEPOSIT", "WITHDRAWAL", "FEE", "DIVIDEND", "INTEREST"] as const)(
-    "AC-536 %s: the settlement block, when it appears, is inside the expander (C-1 for DIVIDEND/INTEREST)",
+    "%s: the settlement block, when it appears, is an essential — in the exchange group, with the rate",
     async (kind) => {
       renderForm();
       await waitFor(() => expect(mockedApiClient.fetchPortfolios).toHaveBeenCalled());
@@ -565,7 +565,11 @@ describe("<TransactionForm> — one component renders every kind (AC1's structur
       await selectCashAccount("cash-account-input", TARGET_CASH_ACCOUNT_ID);
 
       const block = await screen.findByTestId("settlement-fields");
-      expect(screen.getByTestId("more-options").contains(block)).toBe(true);
+      // An exchange that is actually involved is not an option to go and find.
+      const group = screen.getByTestId("fx-fields");
+      expect(group.contains(block)).toBe(true);
+      expect(group.contains(screen.getByTestId("fx-rate-user-input"))).toBe(true);
+      expect(screen.getByTestId("more-options").contains(group)).toBe(false);
       const blockIds = Array.from(block.querySelectorAll("input")).map((input) =>
         input.getAttribute("data-testid"),
       );
@@ -573,6 +577,27 @@ describe("<TransactionForm> — one component renders every kind (AC1's structur
       for (const id of blockIds) expect(SETTLEMENT_TESTIDS).toContain(id);
     },
   );
+
+  it("a trade in the base currency keeps the optional rate under « Plus d'options », and shows no exchange group", async () => {
+    renderForm();
+    await waitFor(() => expect(mockedApiClient.fetchPortfolios).toHaveBeenCalled());
+    selectKind("BUY");
+    await selectCurrency("currency-input", "EUR");
+    expect(screen.queryByTestId("fx-fields")).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId("more-options").contains(screen.getByTestId("fx-rate-user-input")),
+    ).toBe(true);
+  });
+
+  it("a trade in another currency brings the rate out into the essentials, account or not", async () => {
+    renderForm();
+    await waitFor(() => expect(mockedApiClient.fetchPortfolios).toHaveBeenCalled());
+    selectKind("BUY");
+    await selectCurrency("currency-input", "USD");
+    const group = await screen.findByTestId("fx-fields");
+    expect(group.contains(screen.getByTestId("fx-rate-user-input"))).toBe(true);
+    expect(screen.getByTestId("more-options").contains(group)).toBe(false);
+  });
 
   // portfolio-cash AC-584 / FR-691: the oracle row above places the controls;
   // this is what they read — « Libellé » is the `note`, with its placeholder,
@@ -827,6 +852,27 @@ describe("<TransactionForm> — validation is the same Zod schema the API valida
       cashAccountId: CASH_ACCOUNT_ID,
     });
     await waitFor(() => expect(onSubmitted).toHaveBeenCalledTimes(1));
+  });
+
+  it("« Enregistrer et continuer » saves, keeps the form open and keeps the statement's context", async () => {
+    const { onSubmitted } = renderForm();
+    await waitFor(() => expect(mockedApiClient.fetchPortfolios).toHaveBeenCalled());
+    await pickInstrument("instrument-picker", INSTRUMENT_ID, "Apple Inc");
+    fireEvent.change(screen.getByTestId("quantity-input"), { target: { value: "10" } });
+    fireEvent.change(screen.getByTestId("unit-price-input"), { target: { value: "100" } });
+    await selectCurrency("currency-input", "USD");
+    await choosePortfolio();
+    await selectCashAccount("cash-account-input", CASH_ACCOUNT_ID);
+
+    fireEvent.click(screen.getByTestId("transaction-form-submit-another"));
+
+    await waitFor(() => expect(mockedApiClient.createTransaction).toHaveBeenCalledTimes(1));
+    expect(await screen.findByTestId("transaction-form-added")).toBeInTheDocument();
+    expect(onSubmitted).not.toHaveBeenCalled();
+    // The entry itself is cleared; the currency of the statement is not.
+    expect(screen.getByTestId("quantity-input")).toHaveValue("");
+    expect(screen.getByTestId("unit-price-input")).toHaveValue("");
+    expect(screen.getByTestId("currency-input")).toHaveValue("USD");
   });
 
   // F2 (security review, T-45, MEDIUM).

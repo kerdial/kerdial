@@ -2,58 +2,52 @@ import type { TransactionResponse } from "../lib/api-client.js";
 import { ACTIVITY_COPY } from "../lib/copy/activity.js";
 import { formatIsoDateFr } from "../lib/history-status-copy.js";
 import { resolveInstrumentName } from "../lib/instrument-names.js";
-import { transactionKindLabel, transactionKindTone } from "../lib/transaction-kind.js";
+import {
+  transactionKindColor,
+  transactionKindLabel,
+  transactionKindTone,
+} from "../lib/transaction-kind.js";
 import { LedgerAmount } from "./LedgerAmount.js";
-import { Badge, IconButton, SortableHeader } from "./ui/index.js";
+import { parseDecimalString, toDecimalString } from "@kerdial/core-decimal";
+import { IconButton, SortableHeader } from "./ui/index.js";
 import { InstrumentIconTile } from "./InstrumentIconTile.js";
-import { costCurrency } from "../lib/cost-display.js";
+import { costCurrency, settledNet } from "../lib/cost-display.js";
+import { fill } from "../lib/copy/fill.js";
 import { ariaSortFor, type SortDirection } from "../lib/table-sort.js";
+import { groupByMonth, type MonthStat } from "../lib/ledger-months.js";
 
 /**
- * `<TransactionTable>` — UR-19. Desktop presentation of the ledger's own single
- * `["transactions","list",…]` read (`ActivityView.tsx` mounts exactly one of
- * this and `TransactionCardList`, gated on `useMediaQuery` — the same
- * `HoldingsTable`/`HoldingsCardList` parity pattern, FR-129/AC121).
+ * `<TransactionTable>` — the desktop ledger: one line per operation, read as
+ * a sentence rather than as nine cells. The asset leads, with what happened to
+ * it underneath (« Achat · 6 × 98.40 EUR »); the portfolio, the costs and what
+ * the operation moved on the account follow.
  *
- * Restyled to `kerdial-skin`. Its column list is that
- * section's, with one omission and one place two facts share a cell:
- *
- * - **No "net amount" column.** `TransactionResponse` has `grossAmount`,
- *   `feeAmount` and `withholdingAmount` and no server-computed net. A net
- *   across every kind would mean the UI picking a sign convention per kind (a
- *   fee *adds* to what a BUY cost and *subtracts* from what a SELL returned),
- *   which the rule — "a screen that cannot fill a figure
- *   honestly omits it" — forbids. The one net the app does show is an income
- *   row's (settled amount minus withholding, one currency), and it lives
- *   in the detail panel, not as a column that would be empty on every other
- *   kind.
- * - **The type cell also carries the FX/settlement flags** ("Change", "Réglé
- *   en actif"), which the design's list has no column for but which this
- *   ledger genuinely has and already showed. They belong beside the kind
- *   because they answer the same question — what kind of event was this —
- *   and dropping them in a restyle would lose a fact, which is a different
- *   failure from omitting one the app never had.
+ * - **The amount is the net** ({@link settledNet}): the settled figure with
+ *   its fees, taxes and withholding in, in the settling account's currency.
+ *   The gross is stated under it whenever the two differ, so neither figure
+ *   has to be worked out from the other. A kind with no single cash leg (an
+ *   exchange, a transfer, a free-share attribution) has no net and shows its
+ *   gross alone, labelled as such.
+ * - **Month headers** when the caller asks for them ({@link groupByMonth}),
+ *   in first-appearance order — the server decides the ledger's order and this
+ *   table never re-sorts a page of it. A header carries the month's own count
+ *   and volume when the caller has them ({@link monthStats}); they describe the
+ *   month, not the part of it this page happens to hold.
+ * - **The FX/settlement flags** (« Change », « Réglé en actif ») follow the
+ *   kind on the second line: they answer the same question — what kind of
+ *   event was this.
  *
  * **The `<Card>` is the caller's, not this component's** — the dashboard's
- * "Dernières transactions" block reuses this exact table inside a card that
- * also carries a heading and a link, and a `Card` here would have nested one
- * card inside another, which the card recipe forbids. `.activity-table` still has
- * to be a **direct child** of the card element for `activity.css`'s
- * `.k-card:has(> .activity-table)` corner clip to apply, which both callers do.
+ * « Dernières transactions » block reuses this table inside a card that also
+ * carries a heading and a link. `.activity-table` has to be a **direct child**
+ * of the card for `activity.css`'s corner clip to apply.
  *
  * **Sorting is the server's** (`sortOrder`/`onToggleSort`): the rows are one
- * cursor page of a total order, so a client-side sort would order the page
- * against itself and call it a ledger order. The date header therefore reports
- * the current `order=` and asks the caller to re-read.
+ * cursor page of a total order, so the date header reports the current
+ * `order=` and asks the caller to re-read.
  *
- * The **overflow column ships as a single explicit "Voir le détail" control**:
- * every other row action the design lists (edit, correct FX, delete) lives in
- * the drawer this control opens, so a menu here would be a menu with one item
- * pretending to have more. The whole row is clickable for the same action;
- * the button is what a keyboard reaches.
- *
- * Everything else (all three FX legs, `note`/`seq`/timestamps/
- * `sourceDividendId`) stays behind that drawer, not widening this table.
+ * The whole row opens the detail; the last cell's button is what a keyboard
+ * reaches. Everything else a transaction carries stays in that detail.
  */
 /** The monogram's length — the Positions table's own fallback tile. */
 const MONOGRAM_LETTERS = 3;
@@ -72,15 +66,23 @@ export interface TransactionTableProps {
   /**
    * The order the rows arrived in, when the caller lets the user change it.
    * **The server decides the order** (`GET /transactions?order=`) — this table
-   * never re-sorts what it was handed, because the rows are one cursor page of
-   * a total order and a client-side sort would order that page against itself
-   * while claiming to order the ledger. So the header control reports the
-   * current order and asks the caller to re-read; a caller that omits
+   * never re-sorts what it was handed. A caller that omits
    * {@link onToggleSort} gets a plain, unsortable date header (the dashboard's
    * five-row block, whose order is fixed at newest-first).
    */
   readonly sortOrder?: SortDirection;
   readonly onToggleSort?: () => void;
+  /** Rows under month headers — the ledger's; the dashboard's five rows stay flat. */
+  readonly groupByMonth?: boolean;
+  /** Per `YYYY-MM`: the month's own count and volume, stated on its header. */
+  readonly monthStats?: ReadonlyMap<string, MonthStat>;
+  /** The row whose detail is open, marked as the current one. */
+  readonly selectedId?: string;
+  /**
+   * Without the portfolio and the fees columns — for the ledger while its
+   * detail panel is docked beside it, which states both for the open row.
+   */
+  readonly compact?: boolean;
 }
 
 /**
@@ -95,6 +97,98 @@ export function fxSettlementFacts(t: TransactionResponse): readonly string[] {
   return parts;
 }
 
+/**
+ * What a row is called. An instrument's name when it has one; otherwise the
+ * operation is on the cash itself — a deposit, an interest, a custody fee —
+ * and it is called by its own label (a FEE's `note` is its « Libellé ») or,
+ * failing that, « Espèces ». Never a bare dash: the line under it already says
+ * what kind of operation it was.
+ */
+export function transactionHeadline(t: TransactionResponse, instrumentName: string): string {
+  if (t.instrumentId !== null) return instrumentName;
+  const label = t.note?.trim();
+  return label !== undefined && label !== "" ? label : ACTIVITY_COPY.cashOperation;
+}
+
+/** The row's leading tile: the instrument's logo or monogram, or the currency of a cash operation. */
+export function TransactionTile({
+  transaction: t,
+  name,
+  icons,
+}: {
+  readonly transaction: TransactionResponse;
+  readonly name: string;
+  readonly icons: ReadonlyMap<string, boolean> | undefined;
+}) {
+  if (t.instrumentId === null) {
+    return (
+      <span className="k-monogram-tile k-mono" aria-hidden="true">
+        {(costCurrency(t) ?? "").trim().slice(0, MONOGRAM_LETTERS)}
+      </span>
+    );
+  }
+  return (
+    <InstrumentIconTile instrumentId={t.instrumentId} hasIcon={icons?.get(t.instrumentId) ?? false}>
+      <span className="k-monogram-tile k-mono" aria-hidden="true">
+        {name.slice(0, MONOGRAM_LETTERS)}
+      </span>
+    </InstrumentIconTile>
+  );
+}
+
+/**
+ * The amount cell, shared with the phone list: the net when the row has one,
+ * with the gross under it when the two differ; the gross alone otherwise.
+ * The gross always carries `transaction-gross-amount`, wherever it lands.
+ */
+export function TransactionAmount({
+  transaction: t,
+}: {
+  readonly transaction: TransactionResponse;
+}) {
+  const net = settledNet(t);
+  const gross = (
+    <span data-testid="transaction-gross-amount">
+      <LedgerAmount amount={t.grossAmount} currency={t.txnCurrency} />
+    </span>
+  );
+  if (net === undefined) {
+    return (
+      <>
+        <span className="activity-amount">{gross}</span>
+        <span className="activity-cell-sub">{ACTIVITY_COPY.rowGross}</span>
+      </>
+    );
+  }
+  const netText = toDecimalString(net.amount);
+  let sameAsGross = false;
+  try {
+    sameAsGross =
+      net.currency.trim() === (t.txnCurrency ?? "").trim() &&
+      net.amount.equals(parseDecimalString(t.grossAmount));
+  } catch {
+    sameAsGross = false;
+  }
+  if (sameAsGross) {
+    // One figure, and it is both: the testid the ledger's journeys read stays on it.
+    return (
+      <span className="activity-amount" data-testid="transaction-net-amount">
+        {gross}
+      </span>
+    );
+  }
+  return (
+    <>
+      <span className="activity-amount" data-testid="transaction-net-amount">
+        <LedgerAmount amount={netText} currency={net.currency} />
+      </span>
+      <span className="activity-cell-sub">
+        {ACTIVITY_COPY.rowGross} {gross}
+      </span>
+    </>
+  );
+}
+
 export function TransactionTable({
   transactions,
   portfolioNameById,
@@ -103,18 +197,130 @@ export function TransactionTable({
   onOpenDetail,
   sortOrder,
   onToggleSort,
+  groupByMonth: grouped = false,
+  monthStats,
+  selectedId,
+  compact = false,
 }: TransactionTableProps) {
+  const columnCount = compact ? 4 : 6;
   const sortable = onToggleSort !== undefined && sortOrder !== undefined;
   const sortState = sortable ? ({ key: "date", direction: sortOrder } as const) : undefined;
+  const groups = grouped
+    ? groupByMonth(transactions)
+    : [{ key: "all", heading: "", rows: transactions }];
+
+  const renderRow = (t: TransactionResponse) => {
+    const instrumentName = resolveInstrumentName(instrumentNames, t.instrumentId);
+    const fxFacts = fxSettlementFacts(t);
+    const priced = t.quantity !== null || t.unitPrice !== null;
+    return (
+      <tr
+        key={t.id}
+        data-testid="transaction-table-row"
+        className="activity-row"
+        aria-current={selectedId === t.id ? "true" : undefined}
+        // Row click opens the detail. The pointer affordance only — the row
+        // is not a control, and the last cell's button is what keyboard and
+        // assistive tech use.
+        onClick={() => onOpenDetail(t.id)}
+      >
+        <td data-testid="transaction-date" className="k-mono activity-cell-date">
+          {formatIsoDateFr(t.tradeDate)}
+        </td>
+        <td className="activity-cell-asset" title={instrumentName.title}>
+          <span className="activity-asset">
+            <TransactionTile transaction={t} name={instrumentName.text} icons={instrumentIcons} />
+            <span className="activity-asset-text">
+              {/* The name alone carries the test id: the ledger's e2e
+                  journeys assert this element's exact text. */}
+              <span data-testid="transaction-instrument" className="activity-asset-name">
+                {transactionHeadline(t, instrumentName.text)}
+              </span>
+              <span className="activity-what">
+                <span
+                  data-testid="transaction-kind"
+                  className="activity-kind"
+                  data-tone={transactionKindTone(t.kind)}
+                  style={{ color: transactionKindColor(t.kind) }}
+                >
+                  {transactionKindLabel(t.kind)}
+                </span>
+                {priced && (
+                  <>
+                    {" · "}
+                    <span data-testid="transaction-quantity">
+                      <LedgerAmount amount={t.quantity} currency={null} kind="quantity" />
+                    </span>
+                    {" × "}
+                    <span data-testid="transaction-unit-price">
+                      <LedgerAmount amount={t.unitPrice} currency={t.txnCurrency} />
+                    </span>
+                  </>
+                )}
+                {/* Only when there is something to flag. */}
+                {fxFacts.length > 0 && (
+                  <>
+                    {" · "}
+                    <span data-testid="transaction-fx-settlement-indicator">
+                      {fxFacts.join(" · ")}
+                    </span>
+                  </>
+                )}
+              </span>
+            </span>
+          </span>
+        </td>
+        {!compact && (
+          <>
+            <td data-testid="transaction-portfolio" className="activity-cell-portfolio">
+              {portfolioNameById.get(t.portfolioId) ?? t.portfolioId}
+            </td>
+            <td
+              data-testid="transaction-fee-indicator"
+              className="activity-table-num activity-cell-fees"
+            >
+              <LedgerAmount amount={t.feeAmount} currency={costCurrency(t)} />
+              {t.withholdingAmount !== null && (
+                <span className="activity-cell-sub">
+                  {ACTIVITY_COPY.rowWithholding}{" "}
+                  <LedgerAmount amount={t.withholdingAmount} currency={costCurrency(t)} />
+                </span>
+              )}
+            </td>
+          </>
+        )}
+        <td className="activity-table-num">
+          <TransactionAmount transaction={t} />
+        </td>
+        <td className="activity-cell-actions">
+          <IconButton
+            icon="chevron-right"
+            label={ACTIVITY_COPY.openDetail}
+            size="sm"
+            data-testid="transaction-open-detail"
+            onClick={(event) => {
+              // The row already handles the same action; without this
+              // the click would run it twice.
+              event.stopPropagation();
+              onOpenDetail(t.id);
+            }}
+          />
+        </td>
+      </tr>
+    );
+  };
+
   return (
     <table className="activity-table" data-testid="transaction-table">
       <thead>
         <tr data-testid="transaction-table-header">
           {/* `aria-sort` on the columnheader, the action on the button
-                inside it — `HoldingsTable`/`InstrumentTable`'s own split, and
-                the reason `SortableHeader` is shared rather than re-written
-                here. */}
-          <th scope="col" aria-sort={sortable ? ariaSortFor(sortState, "date") : undefined}>
+              inside it — `SortableHeader`'s own split. */}
+          <th
+            scope="col"
+            className="activity-col-date"
+            aria-sort={sortable ? ariaSortFor(sortState, "date") : undefined}
+          >
             {sortable ? (
               <SortableHeader
                 label={ACTIVITY_COPY.columnDate}
@@ -127,122 +333,64 @@ export function TransactionTable({
               ACTIVITY_COPY.columnDate
             )}
           </th>
-          <th scope="col">{ACTIVITY_COPY.columnType}</th>
-          <th scope="col">{ACTIVITY_COPY.columnAsset}</th>
-          <th scope="col" className="activity-table-num">
-            {ACTIVITY_COPY.columnQuantity}
+          <th scope="col">{ACTIVITY_COPY.columnOperation}</th>
+          {!compact && (
+            <>
+              <th scope="col" className="activity-cell-portfolio activity-col-portfolio">
+                {ACTIVITY_COPY.columnPortfolio}
+              </th>
+              <th scope="col" className="activity-table-num activity-col-fees">
+                {ACTIVITY_COPY.columnFees}
+              </th>
+            </>
+          )}
+          <th scope="col" className="activity-table-num activity-col-amount">
+            {ACTIVITY_COPY.columnNetAmount}
           </th>
-          <th scope="col" className="activity-table-num">
-            {ACTIVITY_COPY.columnUnitPrice}
-          </th>
-          <th scope="col" className="activity-table-num">
-            {ACTIVITY_COPY.columnGrossAmount}
-          </th>
-          <th scope="col" className="activity-table-num">
-            {ACTIVITY_COPY.columnFees}
-          </th>
-          <th scope="col">{ACTIVITY_COPY.columnPortfolio}</th>
-          <th scope="col">
+          <th scope="col" className="activity-col-actions">
             <span className="k-visually-hidden">{ACTIVITY_COPY.columnActions}</span>
           </th>
         </tr>
       </thead>
-      <tbody>
-        {transactions.map((t) => {
-          const instrumentName = resolveInstrumentName(instrumentNames, t.instrumentId);
-          const fxFacts = fxSettlementFacts(t);
-          return (
-            <tr
-              key={t.id}
-              data-testid="transaction-table-row"
-              className="activity-row"
-              // Row click opens the detail drawer. The
-              // pointer affordance only — the row is not a control, and the
-              // last cell's button is what keyboard and assistive tech use.
-              onClick={() => onOpenDetail(t.id)}
-            >
-              <td data-testid="transaction-date" className="k-mono activity-cell-date">
-                {formatIsoDateFr(t.tradeDate)}
-              </td>
-              <td>
-                <Badge tone={transactionKindTone(t.kind)} data-testid="transaction-kind">
-                  {transactionKindLabel(t.kind)}
-                </Badge>
-                {/* Only when there is something to flag: under a badge, an
-                      em dash reads as a missing value rather than as "nothing
-                      unusual here", which is the opposite of what it means. */}
-                {fxFacts.length > 0 && (
-                  <span
-                    data-testid="transaction-fx-settlement-indicator"
-                    className="activity-cell-flags"
-                  >
-                    {fxFacts.map((fact) => (
-                      <Badge key={fact} tone="neutral">
-                        {fact}
-                      </Badge>
-                    ))}
+      {groups.map((group) => {
+        const stat = monthStats?.get(group.key);
+        return (
+          <tbody key={group.key}>
+            {grouped && (
+              <tr className="activity-month-row" data-testid="transaction-month">
+                <th scope="rowgroup" colSpan={columnCount}>
+                  <span className="activity-month-head">
+                    <span className="activity-month-name">{group.heading}</span>
+                    {stat !== undefined && (
+                      <>
+                        <span
+                          className="activity-month-count"
+                          data-testid="transaction-month-count"
+                        >
+                          {fill(
+                            stat.count === 1
+                              ? ACTIVITY_COPY.monthCountOne
+                              : ACTIVITY_COPY.monthCountMany,
+                            { count: String(stat.count) },
+                          )}
+                        </span>
+                        <span
+                          className="activity-month-volume"
+                          data-testid="transaction-month-volume"
+                        >
+                          {ACTIVITY_COPY.monthVolume}{" "}
+                          <LedgerAmount amount={stat.volume} currency={stat.currency} />
+                        </span>
+                      </>
+                    )}
                   </span>
-                )}
-              </td>
-              <td className="activity-cell-asset" title={instrumentName.title}>
-                <span className="activity-asset">
-                  {/* A deposit or withdrawal has no instrument: no tile at all. */}
-                  {t.instrumentId !== null && (
-                    <InstrumentIconTile
-                      instrumentId={t.instrumentId}
-                      hasIcon={instrumentIcons?.get(t.instrumentId) ?? false}
-                    >
-                      <span className="k-monogram-tile k-mono" aria-hidden="true">
-                        {instrumentName.text.slice(0, MONOGRAM_LETTERS)}
-                      </span>
-                    </InstrumentIconTile>
-                  )}
-                  {/* The name alone carries the test id: the ledger's e2e
-                      journeys assert this element's exact text. */}
-                  <span data-testid="transaction-instrument" className="activity-asset-name">
-                    {instrumentName.text}
-                  </span>
-                </span>
-              </td>
-              <td data-testid="transaction-quantity" className="activity-table-num">
-                <LedgerAmount amount={t.quantity} currency={null} kind="quantity" />
-              </td>
-              <td data-testid="transaction-unit-price" className="activity-table-num">
-                <LedgerAmount amount={t.unitPrice} currency={t.txnCurrency} />
-              </td>
-              <td data-testid="transaction-gross-amount" className="activity-table-num">
-                <LedgerAmount amount={t.grossAmount} currency={t.txnCurrency} />
-              </td>
-              <td data-testid="transaction-fee-indicator" className="activity-table-num">
-                <LedgerAmount amount={t.feeAmount} currency={costCurrency(t)} />
-                {t.withholdingAmount !== null && (
-                  <span className="activity-cell-sub">
-                    {ACTIVITY_COPY.rowWithholding}{" "}
-                    <LedgerAmount amount={t.withholdingAmount} currency={costCurrency(t)} />
-                  </span>
-                )}
-              </td>
-              <td data-testid="transaction-portfolio" className="activity-cell-portfolio">
-                {portfolioNameById.get(t.portfolioId) ?? t.portfolioId}
-              </td>
-              <td className="activity-cell-actions">
-                <IconButton
-                  icon="chevron-right"
-                  label={ACTIVITY_COPY.openDetail}
-                  size="sm"
-                  data-testid="transaction-open-detail"
-                  onClick={(event) => {
-                    // The row already handles the same action; without this
-                    // the click would run it twice.
-                    event.stopPropagation();
-                    onOpenDetail(t.id);
-                  }}
-                />
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
+                </th>
+              </tr>
+            )}
+            {group.rows.map(renderRow)}
+          </tbody>
+        );
+      })}
     </table>
   );
 }

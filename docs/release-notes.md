@@ -6,6 +6,37 @@ from this file above the generated list of changes.
 
 ---
 
+## v0.5.5
+
+### « Activité », redrawn like the Positions screen
+
+**The journal, by month.** Transactions sit under month headers that carry the number of operations and
+the month's volume. Each line reads on two rows: the instrument (or « Espèces » for a cash operation),
+then the kind in colour with quantity × price. Portfolio and fees keep their own columns.
+
+**The net amount.** The amount of a line is now what actually left or reached the account: fees and
+taxes added to a purchase, a withdrawal or a fee; fees and withholding taken off a sale, a dividend,
+an interest or a deposit. When it differs from the gross, the gross is written under it. Kinds with no
+cash movement of their own (transfers of securities, exchanges, free shares) keep their gross figure.
+
+**The detail beside the list.** On desktop, clicking a line opens its detail in a pane docked beside
+the journal, with the same slide as on Positions; the list stays usable and the open line is marked.
+The pane starts with the net amount paid or received. « Modifier » edits in place, in the same pane,
+instead of opening a second dialog. On a phone the detail is a sheet that rises from the bottom, and the
+journal is a compact list with the same month headers; its quick filters live in « Filtres ».
+
+**Recording a transaction.** The new-transaction pane uses the same slide. Its pinned bar shows the net
+amount the operation will move, and has a second button, « Enregistrer et continuer », that saves and
+keeps the pane open with the same kind, portfolio, date, currency and cash account — for keying in a
+statement.
+
+**Exchange fields.** As soon as the transaction's currency differs from the reference currency, or the
+cash account is in another currency, a « Change » block appears in the main form with the rate and the
+settled amount — it is no longer hidden under « Plus d'options ». When editing such a transaction the
+pane shows the rate applied and a « Corriger le change » button.
+
+No manual step.
+
 ## v0.5.4
 
 ### « Clôturées » and « Répartition » on a phone

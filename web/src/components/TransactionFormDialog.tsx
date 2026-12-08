@@ -25,6 +25,7 @@ export function TransactionFormDialog({ open, onOpenChange }: TransactionFormDia
       title={TRANSACTION_COPY.createDialogTitle}
       description={TRANSACTION_COPY.createDialogDescription}
       variant="drawer"
+      sheet
       width={520}
       // On the panel itself, via `Dialog`'s own `testId`, **not** on an inner
       // wrapper.
